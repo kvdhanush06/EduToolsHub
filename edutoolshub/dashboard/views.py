@@ -1,8 +1,10 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
+from django.utils.decorators import method_decorator
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views import generic
+from django.views.decorators.http import require_POST
 
 from .forms import (ConversationLengthForm, ConversationMassForm,
                     ConversionForm, DashboardForm, HomeWorkForm, NotesForm,
@@ -49,6 +51,7 @@ def notes(request):
 
 
 @login_required
+@require_POST
 def delete_note(request, pk=None):
     # Only delete if the note belongs to the requesting user
     note = get_object_or_404(Notes, id=pk, user=request.user)
@@ -56,8 +59,13 @@ def delete_note(request, pk=None):
     return redirect("notes")
 
 
+@method_decorator(login_required, name="dispatch")
 class NotesDetailView(generic.DetailView):
     model = Notes
+    context_object_name = "note"
+
+    def get_queryset(self):
+        return Notes.objects.filter(user=self.request.user)
 
 
 @login_required
@@ -89,6 +97,7 @@ def homework(request):
 
 
 @login_required
+@require_POST
 def update_homework(request, pk=None):
     homework = get_object_or_404(HomeWork, id=pk, user=request.user)
     homework.is_finished = not bool(homework.is_finished)
@@ -97,6 +106,7 @@ def update_homework(request, pk=None):
 
 
 @login_required
+@require_POST
 def delete_homework(request, pk=None):
     hw = get_object_or_404(HomeWork, id=pk, user=request.user)
     hw.delete()
@@ -147,6 +157,7 @@ def todo(request):
 
 
 @login_required
+@require_POST
 def update_todo(request, pk=None):
     todo = get_object_or_404(Todo, id=pk, user=request.user)
     todo.is_finished = not bool(todo.is_finished)
@@ -155,6 +166,7 @@ def update_todo(request, pk=None):
 
 
 @login_required
+@require_POST
 def delete_todo(request, pk=None):
     todo = get_object_or_404(Todo, id=pk, user=request.user)
     todo.delete()

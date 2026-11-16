@@ -23,8 +23,10 @@ ToDo - EduToolsHub
                 <th scope="row">{{ forloop.counter }}</th>
                 <td>{{ todo.title }}</td>
                 <td>
-                    <a href="{% url 'update-todo' todo.id %}">
-                        <div class="form-check">
+                    <form method="post" action="{% url 'update-todo' todo.id %}">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-link p-0 text-decoration-none">
+                        <span class="form-check">
                             {% if todo.is_finished %}
                             <input class="form-check-input" type="checkbox" value="" checked>
                             {% else %}
@@ -33,10 +35,11 @@ ToDo - EduToolsHub
                             <label class="form-check-label text-dark" for="flexCheckDefault">
                                 Mark as Completed
                             </label>
-                        </div>
-                    </a>
+                        </span>
+                        </button>
+                    </form>
                 </td>
-                <td><a href="{% url 'delete-todo' todo.id %}"><i class="fa fa-trash fa-2x"></i></a></td>
+                <td><form method="post" action="{% url 'delete-todo' todo.id %}">{% csrf_token %}<button type="submit" class="btn btn-link text-danger p-0" aria-label="Delete {{ todo.title }}"><i class="fa fa-trash fa-2x" aria-hidden="true"></i></button></form></td>
             </tr>
             {% endfor %}
         </tbody>

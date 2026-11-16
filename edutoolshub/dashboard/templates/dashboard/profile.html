@@ -25,16 +25,15 @@ Profile - EduToolsHub
                     <th scope="row">{{ forloop.counter }}</th>
                     <td>{{ todo.title }}</td>
                     <td>
-                        <a href="{% url 'update-todo' todo.id %}">
-                            <div class="form-check">
+                        <form method="post" action="{% url 'update-todo' todo.id %}">
+                            {% csrf_token %}<button type="submit" class="btn btn-link p-0 text-decoration-none"><span class="form-check">
                                 <input class="form-check-input" type="checkbox" value="" {% if todo.is_finished %}checked{% endif %}>
                                 <label class="form-check-label text-dark" for="flexCheckDefault">
                                     Mark as Completed
                                 </label>
-                            </div>
-                        </a>
+                            </span></button></form>
                     </td>
-                    <td><a href="{% url 'delete-todo' todo.id %}"><i class="fa fa-trash fa-2x"></i></a></td>
+                    <td><form method="post" action="{% url 'delete-todo' todo.id %}">{% csrf_token %}<button type="submit" class="btn btn-link text-danger p-0" aria-label="Delete {{ todo.title }}"><i class="fa fa-trash fa-2x" aria-hidden="true"></i></button></form></td>
                 </tr>
                 {% endfor %}
             </tbody>
@@ -68,16 +67,15 @@ Profile - EduToolsHub
                     <td>{{ homework.description }}</td>
                     <td>{{ homework.due }}</td>
                     <td>
-                        <a href="{% url 'update-homework' homework.id %}">
-                            <div class="form-check">
+                        <form method="post" action="{% url 'update-homework' homework.id %}">
+                            {% csrf_token %}<button type="submit" class="btn btn-link p-0 text-decoration-none"><span class="form-check">
                                 <input class="form-check-input" type="checkbox" value="" {% if homework.is_finished %}checked{% endif %}>
                                 <label class="form-check-label text-dark" for="flexCheckDefault">
                                     Mark as Completed
                                 </label>
-                            </div>
-                        </a>
+                            </span></button></form>
                     </td>
-                    <td><a href="{% url 'delete-homework' homework.id %}"><i class="fa fa-trash fa-2x"></i></a></td>
+                    <td><form method="post" action="{% url 'delete-homework' homework.id %}">{% csrf_token %}<button type="submit" class="btn btn-link text-danger p-0" aria-label="Delete {{ homework.title }}"><i class="fa fa-trash fa-2x" aria-hidden="true"></i></button></form></td>
                 </tr>
                 {% endfor %}
             </tbody>
