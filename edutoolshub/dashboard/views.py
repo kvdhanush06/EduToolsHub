@@ -1,5 +1,6 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views import generic
 
@@ -9,6 +10,14 @@ from .forms import (ConversationLengthForm, ConversationMassForm,
 from .models import HomeWork, Notes, Todo
 from .services import (convert_length, convert_mass, lookup_dictionary,
                        lookup_wikipedia, search_books, search_youtube)
+
+
+LIST_PAGE_SIZE = 20
+
+
+def _page(request, queryset):
+    """Return a bounded page of a user's list, tolerating invalid page input."""
+    return Paginator(queryset, LIST_PAGE_SIZE).get_page(request.GET.get("page"))
 
 
 def home(request):
@@ -33,8 +42,8 @@ def notes(request):
     else:
         form = NotesForm()
 
-    notes_qs = Notes.objects.filter(user=request.user)
-    context = {"notes": notes_qs, "form": form}
+    page_obj = _page(request, Notes.objects.filter(user=request.user).order_by("pk"))
+    context = {"notes": page_obj, "page_obj": page_obj, "form": form}
     return render(request, "dashboard/notes.html", context)
 
 
@@ -65,10 +74,13 @@ def homework(request):
     else:
         form = HomeWorkForm()
 
-    homeworks = HomeWork.objects.filter(user=request.user)
-    homework_done = len(homeworks) == 0
+    page_obj = _page(
+        request, HomeWork.objects.filter(user=request.user).order_by("pk")
+    )
+    homework_done = page_obj.paginator.count == 0
     context = {
-        "homeworks": homeworks,
+        "homeworks": page_obj,
+        "page_obj": page_obj,
         "homework_done": homework_done,
         "form": form,
     }
@@ -122,11 +134,12 @@ def todo(request):
     else:
         form = ToDoForm()
 
-    todos = Todo.objects.filter(user=request.user)
-    todos_done = len(todos) == 0
+    page_obj = _page(request, Todo.objects.filter(user=request.user).order_by("pk"))
+    todos_done = page_obj.paginator.count == 0
     context = {
         "form": form,
-        "todos": todos,
+        "todos": page_obj,
+        "page_obj": page_obj,
         "todos_done": todos_done,
     }
     return render(request, "dashboard/todo.html", context)
