@@ -1,6 +1,13 @@
 from django.contrib.auth.models import User
 from django.db import models
 
+PRIORITY_CHOICES = [
+    (1, "Low"),
+    (2, "Medium"),
+    (3, "High"),
+    (4, "Urgent"),
+]
+
 
 class Notes(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
@@ -10,6 +17,7 @@ class Notes(models.Model):
     class Meta:
         verbose_name = "Note"
         verbose_name_plural = "Notes"
+        indexes = [models.Index(fields=["user"], name="dashboard_notes_user_idx")]
 
     def __str__(self):
         return self.title
@@ -21,7 +29,18 @@ class HomeWork(models.Model):
     title = models.CharField(max_length=100)
     description = models.TextField()
     due = models.DateTimeField()
+    priority = models.PositiveSmallIntegerField(choices=PRIORITY_CHOICES, default=2)
+    estimated_minutes = models.PositiveIntegerField(default=15)
     is_finished = models.BooleanField(default=False)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["user", "due"], name="dashboard_hw_user_due_idx"),
+            models.Index(
+                fields=["user", "is_finished", "due"],
+                name="dashboard_hw_user_done_due_idx",
+            ),
+        ]
 
     def __str__(self):
         return self.title
@@ -30,7 +49,16 @@ class HomeWork(models.Model):
 class Todo(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     title = models.CharField(max_length=100)
+    description = models.TextField(blank=True, default="")
+    due = models.DateTimeField(null=True, blank=True)
+    priority = models.PositiveSmallIntegerField(choices=PRIORITY_CHOICES, default=2)
+    estimated_minutes = models.PositiveIntegerField(default=15)
     is_finished = models.BooleanField(default=False)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["user", "is_finished"], name="dashboard_todo_user_done_idx")
+        ]
 
     def __str__(self):
         return self.title

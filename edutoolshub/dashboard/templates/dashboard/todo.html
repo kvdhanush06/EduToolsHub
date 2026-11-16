@@ -13,6 +13,9 @@ ToDo - EduToolsHub
             <tr>
                 <th scope="col">#</th>
                 <th scope="col">Title</th>
+                <th scope="col">Due</th>
+                <th scope="col">Priority</th>
+                <th scope="col">Estimated time</th>
                 <th scope="col">Status</th>
                 <th scope="col">Delete</th>
             </tr>
@@ -22,6 +25,9 @@ ToDo - EduToolsHub
             <tr>
                 <th scope="row">{{ forloop.counter }}</th>
                 <td>{{ todo.title }}</td>
+                <td>{% if todo.due %}{{ todo.due }}{% else %}<span class="text-muted">No due date</span>{% endif %}</td>
+                <td>{{ todo.get_priority_display }}</td>
+                <td>{{ todo.estimated_minutes }} min</td>
                 <td>
                     <form method="post" action="{% url 'update-todo' todo.id %}">
                         {% csrf_token %}

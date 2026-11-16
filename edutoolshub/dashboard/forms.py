@@ -15,11 +15,19 @@ class DateInput(forms.DateInput):
     input_type = "date"
 
 
+class DateTimeLocalInput(forms.DateTimeInput):
+    input_type = "datetime-local"
+    format = "%Y-%m-%dT%H:%M"
+
+
 class HomeWorkForm(forms.ModelForm):
     class Meta:
         model = HomeWork
-        widgets = {"due": DateInput()}
-        fields = ["subject", "title", "description", "due", "is_finished"]
+        widgets = {"due": DateTimeLocalInput()}
+        fields = [
+            "subject", "title", "description", "due", "priority",
+            "estimated_minutes", "is_finished",
+        ]
 
 
 class DashboardForm(forms.Form):
@@ -33,7 +41,14 @@ class DashboardForm(forms.Form):
 class ToDoForm(forms.ModelForm):
     class Meta:
         model = Todo
-        fields = ["title", "is_finished"]
+        fields = ["title", "description", "due", "priority", "estimated_minutes", "is_finished"]
+        widgets = {"due": DateTimeLocalInput()}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["due"].required = False
+        self.fields["estimated_minutes"].min_value = 5
+        self.fields["estimated_minutes"].max_value = 480
 
 
 class ConversionForm(forms.Form):

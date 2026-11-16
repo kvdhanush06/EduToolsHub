@@ -23,7 +23,7 @@ Profile - EduToolsHub
                 {% for todo in todos %}
                 <tr>
                     <th scope="row">{{ forloop.counter }}</th>
-                    <td>{{ todo.title }}</td>
+                    <td>{{ todo.title }}{% if todo.due %}<br><small class="text-muted">Due {{ todo.due }}</small>{% endif %}</td>
                     <td>
                         <form method="post" action="{% url 'update-todo' todo.id %}">
                             {% csrf_token %}<button type="submit" class="btn btn-link p-0 text-decoration-none"><span class="form-check">
@@ -63,7 +63,7 @@ Profile - EduToolsHub
                 <tr>
                     <th scope="row">{{ forloop.counter }}</th>
                     <td>{{ homework.subject }}</td>
-                    <td>{{ homework.title }}</td>
+                    <td>{{ homework.title }}<br><small class="text-muted">{{ homework.get_priority_display }} priority · {{ homework.estimated_minutes }} min</small></td>
                     <td>{{ homework.description }}</td>
                     <td>{{ homework.due }}</td>
                     <td>
