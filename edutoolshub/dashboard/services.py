@@ -6,7 +6,9 @@ testability and readability of the view layer.
 
 import functools
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlsplit
 
 import requests
 import wikipedia
@@ -49,6 +51,18 @@ except Exception:
 from youtubesearchpython import VideosSearch
 
 logger = logging.getLogger(__name__)
+
+
+def _http_url(value):
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = urlsplit(value.strip())
+    except ValueError:
+        return None
+    if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
+        return None
+    return value.strip()
 
 
 # Network defaults
@@ -223,6 +237,63 @@ def lookup_wikipedia(term: str) -> Dict[str, Optional[str]]:
     except Exception as exc:
         logger.exception("Wikipedia lookup failed for %s: %s", t, exc)
         return {"title": None, "link": None, "details": None}
+
+
+def search_all_resources(query: str, providers=None, limit: int = 5) -> List[Dict[str, Any]]:
+    """Search selected learning providers concurrently and normalize results."""
+    if not isinstance(query, str) or not query.strip():
+        return []
+
+    limit = max(1, min(int(limit), 10))
+    provider_functions = {
+        "wikipedia": ("Wikipedia", lambda: [lookup_wikipedia(query)]),
+        "dictionary": ("Dictionary", lambda: [lookup_dictionary(query)]),
+        "books": ("Google Books", lambda: search_books(query, limit=limit)),
+        "youtube": ("YouTube", lambda: search_youtube(query, limit=limit)),
+    }
+    requested = set(provider_functions) if providers is None else set(providers)
+    selected = [name for name in provider_functions if name in requested]
+    if not selected:
+        return []
+
+    with ThreadPoolExecutor(max_workers=len(selected)) as executor:
+        futures = {
+            name: executor.submit(provider_functions[name][1]) for name in selected
+        }
+        results = []
+        for name in selected:
+            try:
+                payload = futures[name].result()
+            except Exception:
+                logger.exception("Resource search provider failed: %s", name)
+                continue
+            if isinstance(payload, dict):
+                payload = [payload]
+            label = provider_functions[name][0]
+            provider_count = 0
+            for item in payload or []:
+                if not isinstance(item, dict):
+                    continue
+                title = item.get("title") or item.get("word") or query
+                url = _http_url(item.get("link") or item.get("preview") or item.get("url"))
+                description = (
+                    item.get("description") or item.get("details")
+                    or item.get("definition") or ""
+                )
+                if not (url or description):
+                    continue
+                results.append({
+                    "provider": name,
+                    "provider_label": label,
+                    "title": title,
+                    "url": url,
+                    "description": description,
+                    "thumbnail": item.get("thumbnail"),
+                })
+                provider_count += 1
+                if provider_count >= limit:
+                    break
+    return results
 
 
 @functools.lru_cache(maxsize=1024)

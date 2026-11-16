@@ -9,7 +9,8 @@ from .forms import (ConversationLengthForm, ConversationMassForm,
                     ToDoForm, UserRegistrationForm)
 from .models import HomeWork, Notes, Todo
 from .services import (convert_length, convert_mass, lookup_dictionary,
-                       lookup_wikipedia, search_books, search_youtube)
+                       lookup_wikipedia, search_all_resources, search_books,
+                       search_youtube)
 
 
 LIST_PAGE_SIZE = 20
@@ -210,6 +211,33 @@ def wiki(request):
         form = DashboardForm()
         context = {"form": form}
     return render(request, "dashboard/wiki.html", context)
+
+
+@login_required
+def resource_search(request):
+    provider_choices = [
+        ("wikipedia", "Wikipedia"),
+        ("dictionary", "Dictionary"),
+        ("books", "Google Books"),
+        ("youtube", "YouTube"),
+    ]
+    query = request.GET.get("q", "").strip()
+    requested = request.GET.getlist("provider")
+    providers = requested if requested else [name for name, _ in provider_choices]
+    providers = [name for name in providers if name in dict(provider_choices)]
+    results = []
+    error = ""
+    if len(query) > 200:
+        error = "Search terms must be 200 characters or fewer."
+    elif query and providers:
+        results = search_all_resources(query, providers=providers)
+    return render(request, "dashboard/resource_search.html", {
+        "query": query,
+        "provider_choices": provider_choices,
+        "selected_providers": providers,
+        "results": results,
+        "search_error": error,
+    })
 
 
 @login_required
