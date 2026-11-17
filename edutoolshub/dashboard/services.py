@@ -269,17 +269,33 @@ def search_all_resources(query: str, providers=None, limit: int = 5) -> List[Dic
                 continue
             if isinstance(payload, dict):
                 payload = [payload]
+            elif not isinstance(payload, (list, tuple)):
+                logger.warning(
+                    "Resource search provider returned an invalid payload: %s",
+                    name,
+                )
+                continue
             label = provider_functions[name][0]
             provider_count = 0
             for item in payload or []:
                 if not isinstance(item, dict):
                     continue
-                title = item.get("title") or item.get("word") or query
-                url = _http_url(item.get("link") or item.get("preview") or item.get("url"))
-                description = (
-                    item.get("description") or item.get("details")
-                    or item.get("definition") or ""
-                )
+                try:
+                    title = item.get("title") or item.get("word") or query
+                    url = _http_url(
+                        item.get("link") or item.get("preview") or item.get("url")
+                    )
+                    description = (
+                        item.get("description")
+                        or item.get("details")
+                        or item.get("definition")
+                        or ""
+                    )
+                except Exception:
+                    logger.exception(
+                        "Resource search result normalization failed: %s", name
+                    )
+                    continue
                 if not (url or description):
                     continue
                 results.append({

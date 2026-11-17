@@ -26,7 +26,7 @@ Profile - EduToolsHub
                     <td>{{ todo.title }}{% if todo.due %}<br><small class="text-muted">Due {{ todo.due }}</small>{% endif %}</td>
                     <td>
                         <form method="post" action="{% url 'update-todo' todo.id %}">
-                            {% csrf_token %}<button type="submit" class="btn btn-link p-0 text-decoration-none"><span class="form-check">
+                            {% csrf_token %}<input type="hidden" name="is_finished" value="{% if todo.is_finished %}0{% else %}1{% endif %}"><button type="submit" class="btn btn-link p-0 text-decoration-none"><span class="form-check">
                                 <input class="form-check-input" type="checkbox" value="" {% if todo.is_finished %}checked{% endif %}>
                                 <label class="form-check-label text-dark" for="flexCheckDefault">
                                     Mark as Completed
@@ -68,7 +68,7 @@ Profile - EduToolsHub
                     <td>{{ homework.due }}</td>
                     <td>
                         <form method="post" action="{% url 'update-homework' homework.id %}">
-                            {% csrf_token %}<button type="submit" class="btn btn-link p-0 text-decoration-none"><span class="form-check">
+                            {% csrf_token %}<input type="hidden" name="is_finished" value="{% if homework.is_finished %}0{% else %}1{% endif %}"><button type="submit" class="btn btn-link p-0 text-decoration-none"><span class="form-check">
                                 <input class="form-check-input" type="checkbox" value="" {% if homework.is_finished %}checked{% endif %}>
                                 <label class="form-check-label text-dark" for="flexCheckDefault">
                                     Mark as Completed

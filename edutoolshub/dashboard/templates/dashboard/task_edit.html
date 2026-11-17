@@ -1,0 +1,22 @@
+{% extends 'dashboard/base.html' %}
+{% load crispy_forms_tags %}
+
+{% block title %}Edit {{ item_type }} - EduToolsHub{% endblock title %}
+
+{% block content %}
+<section class="container" aria-labelledby="edit-task-title">
+  <div class="row justify-content-center">
+    <div class="col-12 col-lg-8">
+      <h1 id="edit-task-title" class="h2">Edit {{ item_type }}</h1>
+      <form method="post">
+        {% csrf_token %}
+        {{ form|crispy }}
+        <div class="d-flex flex-wrap gap-2 mt-3">
+          <button class="btn btn-primary" type="submit">Save changes</button>
+          <a class="btn btn-outline-secondary" href="{% url cancel_url %}">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </div>
+</section>
+{% endblock content %}

@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import views
+from .seo_views import robots, sitemap
 
 urlpatterns = [
     path("", views.home, name="home"),
@@ -12,11 +13,16 @@ urlpatterns = [
     path("dictionary/", views.dictionary, name="dictionary"),
     path("wiki/", views.wiki, name="wiki"),
     path("resources/search/", views.resource_search, name="resource-search"),
+    path("sitemap.xml", sitemap, name="sitemap"),
+    path("robots.txt", robots, name="robots"),
     path("conversion/", views.conversion, name="conversion"),
     path("update_homework/<int:pk>", views.update_homework, name="update-homework"),
     path("update_todo/<int:pk>", views.update_todo, name="update-todo"),
     path("delete_homework/<int:pk>", views.delete_homework, name="delete-homework"),
+    path("edit_homework/<int:pk>", views.edit_homework, name="edit-homework"),
     path("delete_todo/<int:pk>", views.delete_todo, name="delete-todo"),
+    path("edit_todo/<int:pk>", views.edit_todo, name="edit-todo"),
     path("delete_note/<int:pk>", views.delete_note, name="delete-note"),
+    path("edit_note/<int:pk>", views.edit_note, name="edit-note"),
     path("notes_detail/<int:pk>", views.NotesDetailView.as_view(), name="notes-detail"),
 ]

@@ -1,6 +1,7 @@
 {% extends 'dashboard/base.html' %} 
 {% load static %} 
 {% load crispy_forms_tags %}
+{% load resource_tags %}
 {% block title %}
 Youtube - EduToolsHub
 {% endblock title %}
@@ -16,12 +17,12 @@ Youtube - EduToolsHub
         <div class="row mt-4 g-3">
         {% for result in results %}
             <div class="col-12">
-                <a href="{{ result.link }}" target="_blank" class="text-decoration-none">
+                <a href="{{ result.link|external_url }}" target="_blank" rel="noopener noreferrer" class="text-decoration-none">
                     <div class="card">
                         <div class="card-body">
                             <div class="row g-2 align-items-center">
                                 <div class="col-4 col-md-3">
-                                    <img class="img-fluid rounded" src="{{ result.thumbnail }}" alt="">
+                                    <img class="img-fluid rounded" src="{{ result.thumbnail|external_url }}" alt="">
                                 </div>
                                 <div class="col-8 col-md-9">
                                     <h5 class="mb-1">{{ result.title }}</h5>

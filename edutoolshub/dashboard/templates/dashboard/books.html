@@ -1,6 +1,7 @@
 {% extends 'dashboard/base.html' %} 
 {% load static %}
 {% load crispy_forms_tags %}
+{% load resource_tags %}
 {% block title %}
 Books - EduToolsHub
 {% endblock title %}
@@ -22,12 +23,12 @@ Books - EduToolsHub
         <div class="row mt-4 g-3">
         {% for result in results %}
             <div class="col-12">
-                <a href="{{ result.preview }}" target="_blank" class="text-decoration-none">
+                <a href="{{ result.preview|external_url }}" target="_blank" rel="noopener noreferrer" class="text-decoration-none">
                     <div class="card mb-2">
                         <div class="card-body">
                             <div class="row align-items-center">
                                 <div class="col-3 col-md-2">
-                                    <img class="img-fluid rounded" src="{{ result.thumbnail }}" alt="">
+                                    <img class="img-fluid rounded" src="{{ result.thumbnail|external_url }}" alt="">
                                 </div>
                                 <div class="col-9 col-md-10">
                                     <h5 class="mb-1">{{ result.title }}</h5>

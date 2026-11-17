@@ -1,15 +1,18 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
+from django.http import HttpResponseBadRequest
 from django.utils.decorators import method_decorator
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views import generic
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 
 from .forms import (ConversationLengthForm, ConversationMassForm,
                     ConversionForm, DashboardForm, HomeWorkForm, NotesForm,
                     ToDoForm, UserRegistrationForm)
 from .models import HomeWork, Notes, Todo
+from .markdown_service import render_markdown
+from .search_query import filter_all_tokens
 from .services import (convert_length, convert_mass, lookup_dictionary,
                        lookup_wikipedia, search_all_resources, search_books,
                        search_youtube)
@@ -21,6 +24,16 @@ LIST_PAGE_SIZE = 20
 def _page(request, queryset):
     """Return a bounded page of a user's list, tolerating invalid page input."""
     return Paginator(queryset, LIST_PAGE_SIZE).get_page(request.GET.get("page"))
+
+
+def _requested_completion_state(request, item):
+    """Return the explicit target state, or legacy toggle when omitted."""
+    if "is_finished" not in request.POST:
+        return not bool(item.is_finished)
+    value = request.POST.get("is_finished")
+    if value not in {"0", "1"}:
+        return None
+    return value == "1"
 
 
 def home(request):
@@ -45,8 +58,11 @@ def notes(request):
     else:
         form = NotesForm()
 
-    page_obj = _page(request, Notes.objects.filter(user=request.user).order_by("pk"))
-    context = {"notes": page_obj, "page_obj": page_obj, "form": form}
+    query = request.GET.get("q", "")[:200]
+    queryset = Notes.objects.filter(user=request.user).order_by("pk")
+    queryset = filter_all_tokens(queryset, query, ("title", "description"))
+    page_obj = _page(request, queryset)
+    context = {"notes": page_obj, "page_obj": page_obj, "form": form, "query": query}
     return render(request, "dashboard/notes.html", context)
 
 
@@ -59,6 +75,21 @@ def delete_note(request, pk=None):
     return redirect("notes")
 
 
+@login_required
+@require_http_methods(["GET", "POST"])
+def edit_note(request, pk):
+    note = get_object_or_404(Notes, id=pk, user=request.user)
+    if request.method == "POST":
+        form = NotesForm(request.POST, instance=note)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Note updated successfully")
+            return redirect("notes-detail", pk=note.pk)
+    else:
+        form = NotesForm(instance=note)
+    return render(request, "dashboard/note_edit.html", {"form": form, "note": note})
+
+
 @method_decorator(login_required, name="dispatch")
 class NotesDetailView(generic.DetailView):
     model = Notes
@@ -66,6 +97,11 @@ class NotesDetailView(generic.DetailView):
 
     def get_queryset(self):
         return Notes.objects.filter(user=self.request.user)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["rendered_content"] = render_markdown(self.object.description)
+        return context
 
 
 @login_required
@@ -83,15 +119,17 @@ def homework(request):
     else:
         form = HomeWorkForm()
 
-    page_obj = _page(
-        request, HomeWork.objects.filter(user=request.user).order_by("pk")
-    )
+    query = request.GET.get("q", "")[:200]
+    queryset = HomeWork.objects.filter(user=request.user).order_by("pk")
+    queryset = filter_all_tokens(queryset, query, ("subject", "title", "description"))
+    page_obj = _page(request, queryset)
     homework_done = page_obj.paginator.count == 0
     context = {
         "homeworks": page_obj,
         "page_obj": page_obj,
         "homework_done": homework_done,
         "form": form,
+        "query": query,
     }
     return render(request, "dashboard/homework.html", context)
 
@@ -100,7 +138,10 @@ def homework(request):
 @require_POST
 def update_homework(request, pk=None):
     homework = get_object_or_404(HomeWork, id=pk, user=request.user)
-    homework.is_finished = not bool(homework.is_finished)
+    is_finished = _requested_completion_state(request, homework)
+    if is_finished is None:
+        return HttpResponseBadRequest("is_finished must be 0 or 1.")
+    homework.is_finished = is_finished
     homework.save()
     return redirect("homework")
 
@@ -111,6 +152,26 @@ def delete_homework(request, pk=None):
     hw = get_object_or_404(HomeWork, id=pk, user=request.user)
     hw.delete()
     return redirect("homework")
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def edit_homework(request, pk):
+    homework = get_object_or_404(HomeWork, id=pk, user=request.user)
+    if request.method == "POST":
+        form = HomeWorkForm(request.POST, instance=homework)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Homework updated successfully")
+            return redirect("homework")
+    else:
+        form = HomeWorkForm(instance=homework)
+    return render(request, "dashboard/task_edit.html", {
+        "form": form,
+        "item": homework,
+        "item_type": "homework",
+        "cancel_url": "homework",
+    })
 
 
 @login_required
@@ -145,13 +206,17 @@ def todo(request):
     else:
         form = ToDoForm()
 
-    page_obj = _page(request, Todo.objects.filter(user=request.user).order_by("pk"))
+    query = request.GET.get("q", "")[:200]
+    queryset = Todo.objects.filter(user=request.user).order_by("pk")
+    queryset = filter_all_tokens(queryset, query, ("title", "description"))
+    page_obj = _page(request, queryset)
     todos_done = page_obj.paginator.count == 0
     context = {
         "form": form,
         "todos": page_obj,
         "page_obj": page_obj,
         "todos_done": todos_done,
+        "query": query,
     }
     return render(request, "dashboard/todo.html", context)
 
@@ -160,7 +225,10 @@ def todo(request):
 @require_POST
 def update_todo(request, pk=None):
     todo = get_object_or_404(Todo, id=pk, user=request.user)
-    todo.is_finished = not bool(todo.is_finished)
+    is_finished = _requested_completion_state(request, todo)
+    if is_finished is None:
+        return HttpResponseBadRequest("is_finished must be 0 or 1.")
+    todo.is_finished = is_finished
     todo.save()
     return redirect("todo")
 
@@ -171,6 +239,26 @@ def delete_todo(request, pk=None):
     todo = get_object_or_404(Todo, id=pk, user=request.user)
     todo.delete()
     return redirect("todo")
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def edit_todo(request, pk):
+    todo_item = get_object_or_404(Todo, id=pk, user=request.user)
+    if request.method == "POST":
+        form = ToDoForm(request.POST, instance=todo_item)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Todo updated successfully")
+            return redirect("todo")
+    else:
+        form = ToDoForm(instance=todo_item)
+    return render(request, "dashboard/task_edit.html", {
+        "form": form,
+        "item": todo_item,
+        "item_type": "todo",
+        "cancel_url": "todo",
+    })
 
 
 @login_required

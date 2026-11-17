@@ -6,19 +6,31 @@ Notes - EduToolsHub
 {% endblock title %}
 {% block content %}
 <div class="container">
+    <form method="get" class="mb-3" role="search">
+        <label class="form-label" for="notes-query">Search notes</label>
+        <div class="input-group">
+            <input class="form-control" id="notes-query" type="search" name="q" maxlength="200" value="{{ query }}" placeholder="Search title and content">
+            <button class="btn btn-outline-primary" type="submit">Search</button>
+            {% if query %}<a class="btn btn-outline-secondary" href="{% url 'notes' %}">Clear</a>{% endif %}
+        </div>
+    </form>
     <div class="row g-4">
         {% for note in notes %}
         <div class="col-12 col-sm-6 col-md-4 col-lg-3 d-flex">
             <div class="card h-100 d-flex flex-column w-100">
                     <div class="card-header"><a href="{% url 'notes-detail' note.id %}" class="text-decoration-none">{{ note.title }}</a></div>
                     <div class="card-body flex-grow-1">{{ note.description|slice:"0:100" }}</div>
-                    <div class="card-footer mt-auto">
+                    <div class="card-footer mt-auto d-flex align-items-center justify-content-between">
+                        <a class="btn btn-sm btn-outline-primary" href="{% url 'edit-note' note.id %}">Edit</a>
                         <form method="post" action="{% url 'delete-note' note.id %}">{% csrf_token %}<button type="submit" class="btn btn-link text-danger p-0" aria-label="Delete {{ note.title }}"><i class="fa fa-trash fa-2x" aria-hidden="true"></i></button></form>
                     </div>
                 </div>
         </div>
         {% endfor %}
     </div>
+    {% if query and not notes %}
+    <p class="text-muted mt-3">No notes match your search.</p>
+    {% endif %}
     {% include "dashboard/partials/pagination.html" %}
 </div>
 

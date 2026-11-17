@@ -6,10 +6,11 @@
     <div class="row justify-content-center">
         <div class="col-12 col-md-10 col-lg-8">
             <div class="content-section p-4 mt-4">
-                <h2 class="mb-2">{{ notes.title }}</h2>
+                <h2 class="mb-2">{{ note.title }}</h2>
+                <a class="btn btn-outline-primary btn-sm" href="{% url 'edit-note' note.pk %}">Edit note</a>
                 <hr>
                 <div class="description mt-3">
-                    {{ notes.description }}
+                    {{ rendered_content|safe }}
                 </div>
             </div>
         </div>

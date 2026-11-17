@@ -1,6 +1,7 @@
 {% extends 'dashboard/base.html' %} 
 {% load static %}
 {% load crispy_forms_tags %}
+{% load resource_tags %}
 {% block title %}
 Wikipidia - EduToolsHub
 {% endblock title %}
@@ -16,7 +17,7 @@ Wikipidia - EduToolsHub
     </form>
         <div class="container mt-4">
             <div class="content-section p-3">
-                <a href="{{ link }}" target="_blank" class="text-decoration-none">
+                <a href="{{ link|external_url }}" target="_blank" rel="noopener noreferrer" class="text-decoration-none">
                     <div class="custom-header mb-2">
                         <h2 class="mb-0">{{ title }}</h2>
                         <small class="text-muted">{{ link }}</small>
