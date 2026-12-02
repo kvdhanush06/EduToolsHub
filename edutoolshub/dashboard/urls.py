@@ -30,6 +30,7 @@ urlpatterns = [
     path("search/", views.global_search, name="global-search"),
     path("resources/saved/", views.saved_resources, name="saved-resources"),
     path("resources/saved/<int:pk>/open/", views.open_saved_resource, name="open-saved-resource"),
+    path("resources/saved/<int:pk>/favorite/", views.favorite_saved_resource, name="favorite-saved-resource"),
     path("resources/save/", views.save_resource, name="save-resource"),
     path("resources/saved/<int:pk>/delete/", views.delete_saved_resource, name="delete-saved-resource"),
     path("notes/<int:pk>/archive/", views.archive_note, name="archive-note"),

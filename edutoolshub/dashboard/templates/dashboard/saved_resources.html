@@ -12,7 +12,7 @@
             <select class="form-select" id="resource-collection" name="collection">
                 <option value="">All collections</option>
                 {% for option in collections %}<option value="{{ option }}" {% if collection == option %}selected{% endif %}>{{ option }}</option>{% endfor %}
-            </select><button class="btn btn-outline-primary" type="submit">Filter</button>
+            </select><label class="form-check ms-3 align-self-center"><input class="form-check-input" type="checkbox" name="favorites" value="1" {% if favorites_only %}checked{% endif %}> Favorites only</label><button class="btn btn-outline-primary" type="submit">Filter</button>
         </div>
     </form>
     {% if resources %}<div class="list-group">
@@ -20,7 +20,7 @@
         <div><p class="small text-muted mb-1">{{ resource.get_provider_display }}{% if resource.collection %} · {{ resource.collection }}{% endif %}</p>
             <h2 class="h5 mb-1"><a href="{% url 'open-saved-resource' resource.pk %}" target="_blank" rel="noopener noreferrer">{{ resource.title }}</a></h2>
             {% if resource.description %}<p class="mb-0">{{ resource.description }}</p>{% endif %}</div>
-        <form method="post" action="{% url 'delete-saved-resource' resource.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" type="submit">Remove</button></form>
+        <div class="d-flex gap-2"><form method="post" action="{% url 'favorite-saved-resource' resource.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-primary" type="submit" aria-pressed="{{ resource.is_favorite|yesno:'true,false' }}">{% if resource.is_favorite %}Unfavorite{% else %}Favorite{% endif %}</button></form><form method="post" action="{% url 'delete-saved-resource' resource.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" type="submit">Remove</button></form></div>
     </article>{% endfor %}
     </div>{% else %}<p class="text-muted">No saved resources here yet. Search the catalog and save something useful.</p>{% endif %}
 </main>

@@ -1176,6 +1176,9 @@ def resource_search(request):
 def saved_resources(request):
     collection = request.GET.get("collection", "")[:80].strip()
     resources = SavedResource.objects.filter(user=request.user)
+    favorites_only = request.GET.get("favorites") == "1"
+    if favorites_only:
+        resources = resources.filter(is_favorite=True)
     if collection:
         resources = resources.filter(collection__iexact=collection)
     collections = SavedResource.objects.filter(user=request.user).exclude(
@@ -1183,7 +1186,17 @@ def saved_resources(request):
     ).order_by("collection").values_list("collection", flat=True).distinct()
     return render(request, "dashboard/saved_resources.html", {
         "resources": resources[:100], "collection": collection, "collections": collections,
+        "favorites_only": favorites_only,
     })
+
+
+@login_required
+@require_POST
+def favorite_saved_resource(request, pk):
+    resource = get_object_or_404(SavedResource, pk=pk, user=request.user)
+    resource.is_favorite = not resource.is_favorite
+    resource.save(update_fields=["is_favorite"])
+    return redirect("saved-resources")
 
 
 @login_required
