@@ -5,6 +5,7 @@ import json
 import uuid
 from urllib.parse import urlsplit
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
@@ -101,6 +102,29 @@ def home(request):
             },
         })
     return render(request, "dashboard/home.html", context)
+
+
+def pwa_manifest(request):
+    response = HttpResponse(
+        (settings.BASE_DIR / "static" / "manifest.webmanifest").read_text(encoding="utf-8"),
+        content_type="application/manifest+json",
+    )
+    response["Cache-Control"] = "public, max-age=3600"
+    return response
+
+
+def service_worker(request):
+    response = HttpResponse(
+        (settings.BASE_DIR / "static" / "js" / "service-worker.js").read_text(encoding="utf-8"),
+        content_type="application/javascript",
+    )
+    response["Service-Worker-Allowed"] = "/"
+    response["Cache-Control"] = "no-cache"
+    return response
+
+
+def offline_page(request):
+    return render(request, "dashboard/offline.html")
 
 
 @login_required

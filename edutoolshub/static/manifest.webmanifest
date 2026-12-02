@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "EduToolsHub",
+  "short_name": "EduToolsHub",
+  "description": "Study planning, assignments, notes, learning resources, and focus tools.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8f9fa",
+  "theme_color": "#1d3557",
+  "icons": [
+    {
+      "src": "/static/images/pwa-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

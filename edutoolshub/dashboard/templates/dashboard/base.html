@@ -6,11 +6,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1d3557" />
+  <link rel="manifest" href="{% url 'pwa-manifest' %}" />
   <meta http-equiv="X-UA-Compatible" content="ie=edge" />
   <meta name="author" content="Venkata Dhanush Kakarlamudi" />
   <meta name="description" content="EduToolsHub — educational productivity, study management, learning resource discovery, and workflow automation in one Django web application." />
   {% if request.path == '/' %}
-  <link rel="canonical" href="https://edutoolshub.onrender.com/" />
+  <link rel="canonical" href="https://edutoolshub.allkvd.dev/" />
   {% endif %}
   <title>
     {% block title %}
@@ -19,7 +21,7 @@
   </title>
   {% if request.path == '/' %}
   <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://edutoolshub.onrender.com/" />
+  <meta property="og:url" content="https://edutoolshub.allkvd.dev/" />
   <meta property="og:title" content="EduToolsHub — Educational Productivity & Workflow Platform" />
   <meta property="og:description" content="Study management, learning resources, utility tools, and workflow automation in one educational productivity platform." />
   <meta name="twitter:card" content="summary" />
@@ -29,9 +31,9 @@
     {
       "@context": "https://schema.org",
       "@type": "WebApplication",
-      "@id": "https://edutoolshub.onrender.com/#app",
+      "@id": "https://edutoolshub.allkvd.dev/#app",
       "name": "EduToolsHub",
-      "url": "https://edutoolshub.onrender.com/",
+      "url": "https://edutoolshub.allkvd.dev/",
       "description": "Educational productivity platform for study management, learning-resource discovery, utility tools, and workflow automation.",
       "applicationCategory": "EducationalApplication",
       "operatingSystem": "Web",
@@ -49,7 +51,7 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" rel="stylesheet">
   <link rel="stylesheet" href="{% static 'css/main.css' %}" />
-  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4606228195187021" crossorigin="anonymous"></script>
+  <script defer src="{% static 'js/pwa-register.js' %}"></script>
 </head>
 
 <body>

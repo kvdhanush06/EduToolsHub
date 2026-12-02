@@ -4,6 +4,9 @@ from . import views
 from .seo_views import robots, sitemap
 
 urlpatterns = [
+    path("manifest.webmanifest", views.pwa_manifest, name="pwa-manifest"),
+    path("service-worker.js", views.service_worker, name="service-worker"),
+    path("offline/", views.offline_page, name="offline"),
     path("", views.home, name="home"),
     path("notes/", views.notes, name="notes"),
     path("notes/folders/", views.create_note_folder, name="create-note-folder"),
