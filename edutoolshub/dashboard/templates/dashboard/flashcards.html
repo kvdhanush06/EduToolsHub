@@ -1,0 +1,28 @@
+{% extends 'dashboard/base.html' %}
+{% load crispy_forms_tags %}
+{% block title %}Flashcard review - EduToolsHub{% endblock title %}
+{% block content %}
+<main class="container py-4">
+    <h1 class="h2">Flashcard review</h1>
+    <p class="text-muted">{{ due_count }} card{{ due_count|pluralize }} due. Choose a rating after recalling the answer.</p>
+    <section aria-label="Due flashcards" class="mb-4">
+    {% for card in due_cards %}
+        <article class="card mb-3"><div class="card-body">
+            <p class="small text-muted">{{ card.subject }}{% if card.source_note %} · From note: {{ card.source_note.title }}{% endif %}</p>
+            <h2 class="h5">{{ card.question|linebreaksbr }}</h2>
+            <details class="mb-3"><summary>Show answer</summary><p class="mt-2">{{ card.answer|linebreaksbr }}</p></details>
+            <form method="post" action="{% url 'review-flashcard' card.pk %}" class="d-flex flex-wrap gap-2">{% csrf_token %}
+                <input type="hidden" name="submission_key" value="{% now 'YmdHis' %}{{ card.pk|stringformat:'018d' }}">
+                {% for rating, label in card.RATING_CHOICES %}<button class="btn btn-sm {% if rating == 'again' %}btn-outline-danger{% else %}btn-outline-primary{% endif %}" name="rating" value="{{ rating }}">{{ label }}</button>{% endfor %}
+            </form>
+        </div></article>
+    {% empty %}<p class="border rounded p-3">Your review queue is clear. Add a card below or come back when cards are due.</p>{% endfor %}
+    </section>
+    <details class="mb-4"><summary>Add a flashcard</summary><form method="post" class="mt-3">{% csrf_token %}{{ form|crispy }}<button class="btn btn-primary" type="submit">Save flashcard</button></form></details>
+    <h2 class="h4">Your cards</h2>
+    {% for card in cards %}<div class="d-flex flex-wrap align-items-center gap-2 border-bottom py-2"><span class="flex-grow-1">{{ card.question|truncatechars:100 }} · Due {{ card.due_at }}{% if card.is_suspended %} · Suspended{% endif %}</span>
+        <form method="post" action="{% url 'suspend-flashcard' card.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary" type="submit">{% if card.is_suspended %}Resume{% else %}Suspend{% endif %}</button></form>
+        <form method="post" action="{% url 'archive-flashcard' card.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" type="submit">Archive</button></form></div>
+    {% empty %}<p class="text-muted">No cards yet. Add your first question and answer above.</p>{% endfor %}
+</main>
+{% endblock content %}

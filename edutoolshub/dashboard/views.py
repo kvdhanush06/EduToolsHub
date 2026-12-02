@@ -18,19 +18,21 @@ from django.utils import timezone
 from django.views import generic
 from django.views.decorators.http import require_http_methods, require_POST
 
-from .forms import (ConversationLengthForm, ConversationMassForm,
+from .forms import (ConversationLengthForm, ConversationMassForm, FlashcardForm,
                     AccountDeletionForm, CalendarEventForm, ConversionForm, DashboardForm, HomeWorkForm,
                     HomeworkStepForm, NotesForm, StudyGoalForm, StudySessionForm,
                     OnboardingForm, ToDoForm, TodoDependencyForm, TodoSubtaskForm,
                     UserPreferencesForm, UserRegistrationForm)
-from .models import CalendarEvent, HomeWork, HomeworkStep, Notes, Notification, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
+from .models import CalendarEvent, Flashcard, FlashcardReview, HomeWork, HomeworkStep, Notes, Notification, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
 from .markdown_service import render_markdown
 from .search_query import filter_all_tokens
 from .services import (convert_length, convert_mass, lookup_dictionary,
                        lookup_wikipedia, search_all_resources, search_books,
                        search_youtube)
 from .task_recurrence import next_due_datetime
+from .spaced_repetition import SCHEDULER_VERSION, next_schedule
 from .task_dependencies import create_task_dependency
+from .spaced_repetition import SCHEDULER_VERSION, next_schedule
 from .task_suggestions import next_task_for, task_suggestion_reason
 from .templatetags.resource_tags import external_url
 
@@ -1098,6 +1100,17 @@ def data_export(request):
         "schema_version": 1,
         "exported_at": timezone.now().isoformat(),
         "account": {"username": user.get_username(), "email": user.email},
+        "flashcards": [
+            {"question": card.question, "answer": card.answer, "subject": card.subject,
+             "source_note": card.source_note.title if card.source_note_id else None,
+             "due_at": card.due_at.isoformat(), "interval_days": card.interval_days,
+             "ease_factor": card.ease_factor, "repetitions": card.repetitions,
+             "is_suspended": card.is_suspended, "is_archived": card.is_archived,
+             "reviews": [{"rating": review.rating, "reviewed_at": review.reviewed_at.isoformat(),
+                          "scheduler_version": review.scheduler_version}
+                         for review in card.reviews.all()]}
+            for card in Flashcard.objects.filter(user=user).select_related("source_note").prefetch_related("reviews")
+        ],
         "notes": [
             {
                 "title": item.title,
@@ -1226,6 +1239,70 @@ def data_export(request):
     response["Content-Disposition"] = 'attachment; filename="edutoolshub-data-export.json"'
     response["Cache-Control"] = "no-store"
     return response
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def flashcards(request):
+    if request.method == "POST":
+        form = FlashcardForm(request.POST, user=request.user)
+        if form.is_valid():
+            card = form.save(commit=False)
+            card.user = request.user
+            card.save()
+            messages.success(request, "Flashcard added to your review queue.")
+            return redirect("flashcards")
+    else:
+        form = FlashcardForm(user=request.user)
+    cards = Flashcard.objects.filter(user=request.user, is_archived=False)
+    due_cards = cards.filter(is_suspended=False, due_at__lte=timezone.now())
+    return render(request, "dashboard/flashcards.html", {
+        "form": form,
+        "due_cards": due_cards.select_related("source_note")[:50],
+        "due_count": due_cards.count(),
+        "cards": cards.select_related("source_note")[:100],
+    })
+
+
+@login_required
+@require_POST
+def review_flashcard(request, pk):
+    rating = request.POST.get("rating")
+    if rating not in {"again", "hard", "good", "easy"}:
+        return HttpResponseBadRequest("Invalid review rating.")
+    submission_key = request.POST.get("submission_key", "")
+    if len(submission_key) != 32 or not submission_key.isalnum():
+        return HttpResponseBadRequest("Invalid review submission key.")
+    with transaction.atomic():
+        card = get_object_or_404(Flashcard.objects.select_for_update(), pk=pk, user=request.user, is_archived=False, is_suspended=False)
+        review, created = FlashcardReview.objects.get_or_create(
+            card=card, submission_key=submission_key,
+            defaults={"rating": rating, "scheduler_version": SCHEDULER_VERSION},
+        )
+        if created:
+            schedule = next_schedule(card, rating, reviewed_at=review.reviewed_at)
+            for field, value in schedule.items():
+                setattr(card, field, value)
+            card.save(update_fields=list(schedule))
+    return redirect("flashcards")
+
+
+@login_required
+@require_POST
+def toggle_flashcard_suspension(request, pk):
+    card = get_object_or_404(Flashcard, pk=pk, user=request.user, is_archived=False)
+    card.is_suspended = not card.is_suspended
+    card.save(update_fields=["is_suspended"])
+    return redirect("flashcards")
+
+
+@login_required
+@require_POST
+def archive_flashcard(request, pk):
+    card = get_object_or_404(Flashcard, pk=pk, user=request.user)
+    card.is_archived = True
+    card.save(update_fields=["is_archived"])
+    return redirect("flashcards")
 
 
 @login_required

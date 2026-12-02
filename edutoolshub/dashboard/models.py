@@ -409,3 +409,38 @@ class Notification(models.Model):
             models.UniqueConstraint(fields=["user", "source_key"], name="dashboard_notification_source_unique")
         ]
         indexes = [models.Index(fields=["user", "read_at", "created_at"], name="dashboard_notif_user_idx")]
+
+
+class Flashcard(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="flashcards")
+    question = models.TextField(max_length=2000)
+    answer = models.TextField(max_length=4000)
+    subject = models.CharField(max_length=80, blank=True, default="")
+    source_note = models.ForeignKey(
+        Notes, null=True, blank=True, on_delete=models.SET_NULL, related_name="flashcards"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    due_at = models.DateTimeField(default=timezone.now)
+    interval_days = models.PositiveSmallIntegerField(default=0)
+    ease_factor = models.PositiveSmallIntegerField(default=250)
+    repetitions = models.PositiveSmallIntegerField(default=0)
+    is_suspended = models.BooleanField(default=False)
+    is_archived = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["due_at", "pk"]
+        indexes = [models.Index(fields=["user", "is_archived", "is_suspended", "due_at"], name="dashboard_card_due_idx")]
+
+
+class FlashcardReview(models.Model):
+    RATING_CHOICES = [("again", "Again"), ("hard", "Hard"), ("good", "Good"), ("easy", "Easy")]
+    card = models.ForeignKey(Flashcard, on_delete=models.CASCADE, related_name="reviews")
+    rating = models.CharField(max_length=8, choices=RATING_CHOICES)
+    reviewed_at = models.DateTimeField(default=timezone.now)
+    scheduler_version = models.CharField(max_length=30, default="edutoolshub-sm2-v1")
+    submission_key = models.CharField(max_length=64)
+
+    class Meta:
+        ordering = ["-reviewed_at", "-pk"]
+        constraints = [models.UniqueConstraint(fields=["card", "submission_key"], name="dashboard_card_review_once")]
+        indexes = [models.Index(fields=["card", "reviewed_at"], name="dashboard_card_review_time_idx")]

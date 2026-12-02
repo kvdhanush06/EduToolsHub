@@ -2,13 +2,25 @@ from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 
-from .models import CalendarEvent, HomeWork, HomeworkStep, Notes, StudyGoal, StudySession, Todo, TodoSubtask, UserPreferences
+from .models import CalendarEvent, Flashcard, HomeWork, HomeworkStep, Notes, StudyGoal, StudySession, Todo, TodoSubtask, UserPreferences
 
 
 class NotesForm(forms.ModelForm):
     class Meta:
         model = Notes
         fields = ["title", "description", "category", "tags"]
+
+
+class FlashcardForm(forms.ModelForm):
+    class Meta:
+        model = Flashcard
+        fields = ["question", "answer", "subject", "source_note"]
+        widgets = {"question": forms.Textarea(attrs={"rows": 2}), "answer": forms.Textarea(attrs={"rows": 3})}
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["source_note"].required = False
+        self.fields["source_note"].queryset = Notes.objects.filter(user=user, is_archived=False).order_by("title", "pk")
 
 
 class UserPreferencesForm(forms.ModelForm):
