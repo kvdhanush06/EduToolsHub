@@ -85,7 +85,8 @@ class UserPreferencesForm(forms.ModelForm):
         model = UserPreferences
         fields = [
             "timezone", "theme", "task_reminders", "homework_reminders",
-            "exam_reminders", "reminder_minutes", "academic_level", "subjects",
+            "exam_reminders", "calendar_event_reminders", "study_reminders",
+            "daily_summary", "weekly_summary", "reminder_minutes", "academic_level", "subjects",
             "preferred_study_start", "preferred_study_end",
         ]
 
@@ -309,6 +310,10 @@ class OnboardingForm(forms.Form):
     task_reminders = forms.BooleanField(required=False, initial=True)
     homework_reminders = forms.BooleanField(required=False, initial=True)
     exam_reminders = forms.BooleanField(required=False, initial=True)
+    calendar_event_reminders = forms.BooleanField(required=False, initial=True)
+    study_reminders = forms.BooleanField(required=False, initial=False)
+    daily_summary = forms.BooleanField(required=False, initial=False)
+    weekly_summary = forms.BooleanField(required=False, initial=False)
     reminder_minutes = forms.IntegerField(min_value=5, max_value=10080, initial=60)
     daily_minutes = forms.IntegerField(min_value=1, max_value=1440, initial=60)
     weekly_minutes = forms.IntegerField(min_value=1, max_value=10080, initial=300)

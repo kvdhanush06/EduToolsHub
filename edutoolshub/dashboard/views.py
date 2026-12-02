@@ -1240,6 +1240,7 @@ def onboarding(request):
             for field in (
                 "academic_level", "subjects", "preferred_study_start", "preferred_study_end",
                 "timezone", "theme", "task_reminders", "homework_reminders", "exam_reminders",
+                "calendar_event_reminders", "study_reminders", "daily_summary", "weekly_summary",
                 "reminder_minutes",
             ):
                 setattr(preferences, field, data[field])
@@ -1263,6 +1264,10 @@ def onboarding(request):
             "task_reminders": preferences.task_reminders,
             "homework_reminders": preferences.homework_reminders,
             "exam_reminders": preferences.exam_reminders,
+            "calendar_event_reminders": preferences.calendar_event_reminders,
+            "study_reminders": preferences.study_reminders,
+            "daily_summary": preferences.daily_summary,
+            "weekly_summary": preferences.weekly_summary,
             "reminder_minutes": preferences.reminder_minutes,
         })
     return render(request, "dashboard/onboarding.html", {"form": form})
@@ -1478,6 +1483,10 @@ def data_export(request):
                 "task_reminders": user.preferences.task_reminders,
                 "homework_reminders": user.preferences.homework_reminders,
                 "exam_reminders": user.preferences.exam_reminders,
+                "calendar_event_reminders": user.preferences.calendar_event_reminders,
+                "study_reminders": user.preferences.study_reminders,
+                "daily_summary": user.preferences.daily_summary,
+                "weekly_summary": user.preferences.weekly_summary,
                 "reminder_minutes": user.preferences.reminder_minutes,
                 "academic_level": user.preferences.academic_level,
                 "subjects": user.preferences.subjects,

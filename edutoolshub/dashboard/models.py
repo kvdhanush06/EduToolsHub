@@ -306,6 +306,10 @@ class UserPreferences(models.Model):
     task_reminders = models.BooleanField(default=True)
     homework_reminders = models.BooleanField(default=True)
     exam_reminders = models.BooleanField(default=True)
+    calendar_event_reminders = models.BooleanField(default=True)
+    study_reminders = models.BooleanField(default=False)
+    daily_summary = models.BooleanField(default=False)
+    weekly_summary = models.BooleanField(default=False)
     reminder_minutes = models.PositiveSmallIntegerField(default=60)
     academic_level = models.CharField(max_length=20, choices=ACADEMIC_LEVEL_CHOICES, blank=True, default="")
     subjects = models.CharField(max_length=500, blank=True, default="")
@@ -448,6 +452,8 @@ class Notification(models.Model):
         ("task", "Task reminder"),
         ("homework", "Assignment reminder"),
         ("exam", "Exam reminder"),
+        ("event", "Calendar event reminder"),
+        ("study", "Study reminder"),
         ("overdue", "Overdue notice"),
         ("summary", "Study summary"),
     ]
