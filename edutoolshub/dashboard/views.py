@@ -925,12 +925,10 @@ def study_mode(request):
     today = timezone.localdate()
     week_start = today - timedelta(days=today.weekday())
     today_seconds = sum(
-        max(0, int(((item.ended_at or timezone.now()) - item.started_at).total_seconds()))
-        for item in sessions.filter(started_at__date=today)
+        item.duration_seconds for item in sessions.filter(started_at__date=today)
     )
     week_seconds = sum(
-        max(0, int(((item.ended_at or timezone.now()) - item.started_at).total_seconds()))
-        for item in sessions.filter(started_at__date__gte=week_start)
+        item.duration_seconds for item in sessions.filter(started_at__date__gte=week_start)
     )
     return render(request, "dashboard/study_mode.html", {
         "active_session": active_session,
@@ -977,8 +975,37 @@ def study_finish(request, pk):
         )
         session.ended_at = timezone.now()
         session.is_active = False
-        session.save(update_fields=["ended_at", "is_active"])
+        if session.is_paused and session.paused_at:
+            session.paused_seconds += max(
+                0, int((session.ended_at - session.paused_at).total_seconds())
+            )
+            session.paused_at = None
+            session.is_paused = False
+        session.save(update_fields=["ended_at", "is_active", "paused_seconds", "paused_at", "is_paused"])
     messages.success(request, "Study session saved.")
+    return redirect("study-mode")
+
+
+@login_required
+@require_POST
+def study_pause(request, pk):
+    with transaction.atomic():
+        session = get_object_or_404(
+            StudySession.objects.select_for_update(), pk=pk, user=request.user, is_active=True
+        )
+        if session.is_paused:
+            session.paused_seconds += max(
+                0, int((timezone.now() - session.paused_at).total_seconds())
+            )
+            session.paused_at = None
+            session.is_paused = False
+            message = "Study session resumed."
+        else:
+            session.paused_at = timezone.now()
+            session.is_paused = True
+            message = "Study session paused."
+        session.save(update_fields=["paused_at", "paused_seconds", "is_paused"])
+    messages.success(request, message)
     return redirect("study-mode")
 
 

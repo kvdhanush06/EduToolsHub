@@ -15,7 +15,25 @@
             <h2 class="h4" id="active-study-title">Session in progress</h2>
             <p>{{ active_session.subject|default:"Study session" }}{% if active_session.task %} · {{ active_session.task.title }}{% endif %}</p>
             <p class="text-muted">Started <time datetime="{{ active_session.started_at|date:'c' }}">{{ active_session.started_at }}</time></p>
-            <form method="post" action="{% url 'study-finish' active_session.pk %}">{% csrf_token %}<button class="btn btn-primary" type="submit">Finish session</button></form>
+            <p class="display-5 font-monospace" id="stopwatch" data-seconds="{{ active_session.duration_seconds }}" data-paused="{{ active_session.is_paused|yesno:'true,false' }}" aria-live="off">00:00:00</p>
+            <div class="d-flex flex-wrap gap-2">
+                <form method="post" action="{% url 'study-pause' active_session.pk %}">{% csrf_token %}<button class="btn btn-outline-primary" type="submit">{% if active_session.is_paused %}Resume{% else %}Pause{% endif %}</button></form>
+                <form method="post" action="{% url 'study-finish' active_session.pk %}">{% csrf_token %}<button class="btn btn-primary" type="submit">Finish session</button></form>
+            </div>
+        </div>
+    </section>
+    <section class="card mb-4" aria-labelledby="timer-title">
+        <div class="card-body">
+            <h2 class="h5" id="timer-title">Focus countdown</h2>
+            <p class="text-muted">A local timer to help structure this session. The study session itself is saved separately.</p>
+            <div class="d-flex flex-wrap gap-2 align-items-end">
+                <div><label class="form-label" for="timer-minutes">Minutes</label><input class="form-control" id="timer-minutes" type="number" min="1" max="240" value="25"></div>
+                <button class="btn btn-outline-secondary" type="button" data-preset="25">Focus 25</button>
+                <button class="btn btn-outline-secondary" type="button" data-preset="5">Short break 5</button>
+                <button class="btn btn-outline-secondary" type="button" id="start-countdown">Start countdown</button>
+                <button class="btn btn-outline-secondary" type="button" id="reset-countdown">Reset</button>
+            </div>
+            <p class="h3 font-monospace mt-3 mb-0" id="countdown-display" aria-live="polite">25:00</p>
         </div>
     </section>
     {% else %}
@@ -36,4 +54,37 @@
         </tbody></table></div>{% else %}<p class="text-muted">Your study sessions will appear here after you finish one.</p>{% endif %}
     </section>
 </main>
+<script>
+(() => {
+  const stopwatch = document.getElementById('stopwatch');
+  if (stopwatch && stopwatch.dataset.paused !== 'true') {
+    let elapsed = Number(stopwatch.dataset.seconds || 0);
+    const draw = () => {
+      const h = String(Math.floor(elapsed / 3600)).padStart(2, '0');
+      const m = String(Math.floor((elapsed % 3600) / 60)).padStart(2, '0');
+      const s = String(elapsed % 60).padStart(2, '0');
+      stopwatch.textContent = `${h}:${m}:${s}`;
+      elapsed += 1;
+    };
+    draw(); window.setInterval(draw, 1000);
+  } else if (stopwatch) {
+    const seconds = Number(stopwatch.dataset.seconds || 0);
+    stopwatch.textContent = `${String(Math.floor(seconds / 3600)).padStart(2,'0')}:${String(Math.floor((seconds % 3600) / 60)).padStart(2,'0')}:${String(seconds % 60).padStart(2,'0')} · Paused`;
+  }
+  const minutes = document.getElementById('timer-minutes');
+  const display = document.getElementById('countdown-display');
+  if (!minutes || !display) return;
+  let remaining = Number(minutes.value) * 60, timer = null;
+  const drawCountdown = () => { display.textContent = `${String(Math.floor(remaining / 60)).padStart(2,'0')}:${String(remaining % 60).padStart(2,'0')}`; };
+  document.querySelectorAll('[data-preset]').forEach(button => button.addEventListener('click', () => { minutes.value = button.dataset.preset; remaining = Number(minutes.value) * 60; drawCountdown(); }));
+  document.getElementById('start-countdown').addEventListener('click', () => {
+    if (timer) { clearInterval(timer); timer = null; }
+    remaining = Math.min(240, Math.max(1, Number(minutes.value) || 25)) * 60; drawCountdown();
+    timer = window.setInterval(() => { if (remaining <= 0) { clearInterval(timer); timer = null; display.textContent = 'Time is up'; return; } remaining -= 1; drawCountdown(); }, 1000);
+  });
+  document.getElementById('reset-countdown').addEventListener('click', () => { if (timer) clearInterval(timer); timer = null; remaining = Number(minutes.value || 25) * 60; drawCountdown(); });
+  minutes.addEventListener('change', () => { remaining = Math.min(240, Math.max(1, Number(minutes.value) || 25)) * 60; drawCountdown(); });
+  drawCountdown();
+})();
+</script>
 {% endblock content %}

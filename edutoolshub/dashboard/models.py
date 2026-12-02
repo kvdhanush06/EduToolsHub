@@ -234,6 +234,9 @@ class StudySession(models.Model):
     started_at = models.DateTimeField(default=timezone.now)
     ended_at = models.DateTimeField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
+    is_paused = models.BooleanField(default=False)
+    paused_at = models.DateTimeField(null=True, blank=True)
+    paused_seconds = models.PositiveIntegerField(default=0)
 
     class Meta:
         ordering = ["-started_at", "-pk"]
@@ -254,5 +257,9 @@ class StudySession(models.Model):
 
     @property
     def duration_minutes(self):
-        end = self.ended_at or timezone.now()
-        return max(0, int((end - self.started_at).total_seconds()) // 60)
+        return self.duration_seconds // 60
+
+    @property
+    def duration_seconds(self):
+        end = self.ended_at or (self.paused_at if self.is_paused else timezone.now())
+        return max(0, int((end - self.started_at).total_seconds()) - self.paused_seconds)

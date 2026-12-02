@@ -11,6 +11,7 @@ urlpatterns = [
     path("study/", views.study_mode, name="study-mode"),
     path("study/start/", views.study_start, name="study-start"),
     path("study/<int:pk>/finish/", views.study_finish, name="study-finish"),
+    path("study/<int:pk>/pause/", views.study_pause, name="study-pause"),
     path("search/", views.global_search, name="global-search"),
     path("notes/<int:pk>/archive/", views.archive_note, name="archive-note"),
     path("notes/<int:pk>/pin/", views.pin_note, name="pin-note"),
