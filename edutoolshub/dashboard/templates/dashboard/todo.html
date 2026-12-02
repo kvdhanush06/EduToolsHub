@@ -41,6 +41,13 @@ ToDo - EduToolsHub
             {% if query %}<a class="btn btn-outline-secondary" href="{% url 'todo' %}">Clear</a>{% endif %}
         </div>
     </form>
+    {% if next_task %}
+    <section class="border rounded p-3 mb-3" aria-labelledby="next-task-heading">
+        <h2 class="h5" id="next-task-heading">What to do next</h2>
+        <p class="mb-1"><a href="{% url 'edit-todo' next_task.pk %}">{{ next_task.title }}</a></p>
+        <p class="mb-0 text-muted">{{ next_task_reason }} Priority: {{ next_task.get_priority_display }}{% if next_task.due %}. Due {{ next_task.due }}{% endif %}</p>
+    </section>
+    {% endif %}
     {% if not todos_done %}
         <form id="bulk-todo-form" method="post" action="{% url 'bulk-todo' %}" class="d-flex align-items-end gap-2 mb-3">
             {% csrf_token %}

@@ -22,6 +22,7 @@ from .services import (convert_length, convert_mass, lookup_dictionary,
                        search_youtube)
 from .task_recurrence import next_due_datetime
 from .task_dependencies import create_task_dependency
+from .task_suggestions import next_task_for, task_suggestion_reason
 
 
 LIST_PAGE_SIZE = 20
@@ -248,6 +249,7 @@ def todo(request):
     )
     page_obj = _page(request, queryset)
     todos_done = page_obj.paginator.count == 0
+    next_task = None if show_archived else next_task_for(request.user)
     context = {
         "form": form,
         "todos": page_obj,
@@ -258,6 +260,10 @@ def todo(request):
         "status_filter": status,
         "priority_filter": priority,
         "sort": sort,
+        "next_task": next_task,
+        "next_task_reason": (
+            task_suggestion_reason(next_task) if next_task else ""
+        ),
     }
     return render(request, "dashboard/todo.html", context)
 
