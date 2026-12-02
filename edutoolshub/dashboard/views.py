@@ -15,10 +15,11 @@ from django.views import generic
 from django.views.decorators.http import require_http_methods, require_POST
 
 from .forms import (ConversationLengthForm, ConversationMassForm,
-                    ConversionForm, DashboardForm, HomeWorkForm, NotesForm,
+                    ConversionForm, DashboardForm, HomeWorkForm,
+                    HomeworkStepForm, NotesForm,
                     ToDoForm, TodoDependencyForm, TodoSubtaskForm,
                     UserRegistrationForm)
-from .models import HomeWork, Notes, Todo, TodoDependency, TodoSubtask
+from .models import HomeWork, HomeworkStep, Notes, Todo, TodoDependency, TodoSubtask
 from .markdown_service import render_markdown
 from .search_query import filter_all_tokens
 from .services import (convert_length, convert_mass, lookup_dictionary,
@@ -143,6 +144,65 @@ def homework(request):
         "query": query,
     }
     return render(request, "dashboard/homework.html", context)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def homework_steps(request, pk):
+    homework_item = get_object_or_404(HomeWork, pk=pk, user=request.user)
+    if request.method == "POST":
+        form = HomeworkStepForm(request.POST)
+        if form.is_valid():
+            with transaction.atomic():
+                locked_homework = HomeWork.objects.select_for_update().get(
+                    pk=homework_item.pk, user=request.user
+                )
+                last_position = locked_homework.steps.aggregate(
+                    last=Max("position")
+                )["last"]
+                step = form.save(commit=False)
+                step.homework = locked_homework
+                step.position = (
+                    last_position if last_position is not None else -1
+                ) + 1
+                step.save()
+            messages.success(request, "Requirement added.")
+            return redirect("homework-steps", pk=homework_item.pk)
+    else:
+        form = HomeworkStepForm()
+    return render(request, "dashboard/homework_steps.html", {
+        "homework": homework_item,
+        "steps": homework_item.steps.select_related("generated_todo"),
+        "form": form,
+    })
+
+
+@login_required
+@require_POST
+def convert_homework_step(request, pk):
+    step = get_object_or_404(
+        HomeworkStep.objects.select_related("homework", "generated_todo"),
+        pk=pk,
+        homework__user=request.user,
+    )
+    with transaction.atomic():
+        step = HomeworkStep.objects.select_for_update().select_related(
+            "homework", "generated_todo"
+        ).get(pk=step.pk, homework__user=request.user)
+        if step.generated_todo_id is None:
+            task = Todo.objects.create(
+                user=request.user,
+                title=step.title,
+                description=f"From homework: {step.homework.title}",
+                category=step.homework.subject,
+                due=step.homework.due,
+                priority=step.homework.priority,
+                estimated_minutes=step.homework.estimated_minutes,
+            )
+            step.generated_todo = task
+            step.save(update_fields=["generated_todo"])
+    messages.success(request, "Requirement is available in your task list.")
+    return redirect("todo")
 
 
 @login_required

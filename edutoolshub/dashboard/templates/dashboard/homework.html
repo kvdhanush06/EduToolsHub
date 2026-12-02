@@ -26,6 +26,7 @@ Homework - EduToolsHub
                 <th scope="col">Due</th>
                 <th scope="col">Priority</th>
                 <th scope="col">Estimated time</th>
+                <th scope="col">Requirements</th>
                 <th scope="col">Status</th>
                 <th scope="col">Delete</th>
             </tr>
@@ -40,6 +41,7 @@ Homework - EduToolsHub
                 <td>{{ homework.due }}</td>
                 <td>{{ homework.get_priority_display }}</td>
                 <td>{{ homework.estimated_minutes }} min</td>
+                <td><a class="btn btn-sm btn-outline-secondary" href="{% url 'homework-steps' homework.pk %}">Break down</a></td>
                 <td>
                     <a class="btn btn-sm btn-outline-primary" href="{% url 'edit-homework' homework.id %}">Edit</a>
                     <form method="post" action="{% url 'update-homework' homework.id %}">

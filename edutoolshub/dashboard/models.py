@@ -147,3 +147,29 @@ class TodoDependency(models.Model):
                 fields=["prerequisite", "todo"], name="dashboard_dep_reverse_idx"
             )
         ]
+
+
+class HomeworkStep(models.Model):
+    homework = models.ForeignKey(
+        HomeWork, on_delete=models.CASCADE, related_name="steps"
+    )
+    title = models.CharField(max_length=200)
+    is_finished = models.BooleanField(default=False)
+    position = models.PositiveIntegerField(default=0)
+    generated_todo = models.OneToOneField(
+        Todo,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="homework_requirement",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["position", "pk"]
+        indexes = [
+            models.Index(fields=["homework", "position"], name="dashboard_hw_step_order_idx")
+        ]
+
+    def __str__(self):
+        return self.title

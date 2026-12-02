@@ -2,7 +2,7 @@ from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 
-from .models import HomeWork, Notes, Todo, TodoSubtask
+from .models import HomeWork, HomeworkStep, Notes, Todo, TodoSubtask
 
 
 class NotesForm(forms.ModelForm):
@@ -103,6 +103,12 @@ class TodoDependencyForm(forms.Form):
         self.fields["prerequisite"].queryset = Todo.objects.filter(
             user=user, is_archived=False
         ).exclude(pk=task.pk).order_by("title", "pk")
+
+
+class HomeworkStepForm(forms.ModelForm):
+    class Meta:
+        model = HomeworkStep
+        fields = ["title"]
 
 
 class ConversionForm(forms.Form):

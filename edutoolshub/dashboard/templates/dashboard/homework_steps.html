@@ -1,0 +1,41 @@
+{% extends 'dashboard/base.html' %}
+{% load crispy_forms_tags %}
+
+{% block title %}Requirements for {{ homework.title }} - EduToolsHub{% endblock title %}
+
+{% block content %}
+<main class="container py-4">
+    <a href="{% url 'homework' %}" class="btn btn-link px-0">Back to homework</a>
+    <h1 class="h2">Break down: {{ homework.title }}</h1>
+    <p>Turn each requirement into a task with this assignment's deadline and priority.</p>
+
+    {% if steps %}
+    <ol class="list-group list-group-numbered mb-4" aria-label="Assignment requirements">
+        {% for step in steps %}
+        <li class="list-group-item d-flex justify-content-between align-items-center gap-3">
+            <span>{{ step.title }}</span>
+            {% if step.generated_todo %}
+            <a class="btn btn-sm btn-outline-primary" href="{% url 'edit-todo' step.generated_todo.pk %}">Open task</a>
+            {% else %}
+            <form method="post" action="{% url 'convert-homework-step' step.pk %}">
+                {% csrf_token %}
+                <button class="btn btn-sm btn-outline-primary" type="submit">Create task</button>
+            </form>
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ol>
+    {% else %}
+    <p class="text-muted">Add the assignment's requirements as individual steps.</p>
+    {% endif %}
+
+    <form method="post" novalidate>
+        {% csrf_token %}
+        <fieldset>
+            <legend class="h5">Add a requirement</legend>
+            {{ form|crispy }}
+        </fieldset>
+        <button class="btn btn-primary" type="submit">Add requirement</button>
+    </form>
+</main>
+{% endblock content %}
