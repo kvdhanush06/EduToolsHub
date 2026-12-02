@@ -1,0 +1,39 @@
+{% extends 'dashboard/base.html' %}
+{% load crispy_forms_tags %}
+{% block title %}Study mode - EduToolsHub{% endblock title %}
+{% block content %}
+<main class="container py-4">
+    <h1 class="h2">Study mode</h1>
+    <p class="text-muted">Record focused study time and see your recent sessions.</p>
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6"><div class="card"><div class="card-body"><p class="text-muted mb-1">Today</p><p class="h3 mb-0">{{ today_minutes }} minutes</p></div></div></div>
+        <div class="col-sm-6"><div class="card"><div class="card-body"><p class="text-muted mb-1">This week</p><p class="h3 mb-0">{{ week_minutes }} minutes</p></div></div></div>
+    </div>
+    {% if active_session %}
+    <section class="card mb-4" aria-labelledby="active-study-title">
+        <div class="card-body">
+            <h2 class="h4" id="active-study-title">Session in progress</h2>
+            <p>{{ active_session.subject|default:"Study session" }}{% if active_session.task %} · {{ active_session.task.title }}{% endif %}</p>
+            <p class="text-muted">Started <time datetime="{{ active_session.started_at|date:'c' }}">{{ active_session.started_at }}</time></p>
+            <form method="post" action="{% url 'study-finish' active_session.pk %}">{% csrf_token %}<button class="btn btn-primary" type="submit">Finish session</button></form>
+        </div>
+    </section>
+    {% else %}
+    <section class="card mb-4" aria-labelledby="start-study-title">
+        <div class="card-body">
+            <h2 class="h4" id="start-study-title">Start a session</h2>
+            <form method="post" action="{% url 'study-start' %}" novalidate>
+                {% csrf_token %}{{ form|crispy }}
+                <button class="btn btn-primary" type="submit">Start studying</button>
+            </form>
+        </div>
+    </section>
+    {% endif %}
+    <section aria-labelledby="study-history-title">
+        <h2 class="h4" id="study-history-title">Recent sessions</h2>
+        {% if sessions %}<div class="table-responsive"><table class="table"><thead><tr><th>Started</th><th>Subject</th><th>Task</th><th>Duration</th><th>Status</th></tr></thead><tbody>
+        {% for session in sessions %}<tr><td>{{ session.started_at }}</td><td>{{ session.subject|default:"—" }}</td><td>{{ session.task.title|default:"—" }}</td><td>{% if session.is_active %}{{ session.duration_minutes }} min so far{% else %}{{ session.duration_minutes }} min{% endif %}</td><td>{% if session.is_active %}Active{% else %}Complete{% endif %}</td></tr>{% endfor %}
+        </tbody></table></div>{% else %}<p class="text-muted">Your study sessions will appear here after you finish one.</p>{% endif %}
+    </section>
+</main>
+{% endblock content %}

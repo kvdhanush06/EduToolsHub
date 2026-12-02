@@ -2,7 +2,7 @@ from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 
-from .models import HomeWork, HomeworkStep, Notes, Todo, TodoSubtask, UserPreferences
+from .models import HomeWork, HomeworkStep, Notes, StudySession, Todo, TodoSubtask, UserPreferences
 
 
 class NotesForm(forms.ModelForm):
@@ -24,6 +24,20 @@ class UserPreferencesForm(forms.ModelForm):
 
         zones = sorted(available_timezones())
         self.fields["timezone"].choices = [(zone, zone) for zone in zones]
+
+
+class StudySessionForm(forms.ModelForm):
+    task = forms.ModelChoiceField(queryset=Todo.objects.none(), required=False)
+
+    class Meta:
+        model = StudySession
+        fields = ["task", "subject", "notes"]
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["task"].queryset = Todo.objects.filter(
+            user=user, is_archived=False, is_finished=False
+        ).order_by("title", "pk")
 
 
 class DateInput(forms.DateInput):

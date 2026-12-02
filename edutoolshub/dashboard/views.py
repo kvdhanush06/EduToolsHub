@@ -4,7 +4,7 @@ import json
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, F, Max, Q
 from django.db.models.functions import Lower
 from django.core.paginator import Paginator
@@ -17,10 +17,10 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from .forms import (ConversationLengthForm, ConversationMassForm,
                     ConversionForm, DashboardForm, HomeWorkForm,
-                    HomeworkStepForm, NotesForm,
+                    HomeworkStepForm, NotesForm, StudySessionForm,
                     ToDoForm, TodoDependencyForm, TodoSubtaskForm,
                     UserPreferencesForm, UserRegistrationForm)
-from .models import HomeWork, HomeworkStep, Notes, Todo, TodoDependency, TodoSubtask, UserPreferences
+from .models import HomeWork, HomeworkStep, Notes, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
 from .markdown_service import render_markdown
 from .search_query import filter_all_tokens
 from .services import (convert_length, convert_mass, lookup_dictionary,
@@ -898,6 +898,16 @@ def data_export(request):
             }
             for item in todos
         ],
+        "study_sessions": [
+            {
+                "subject": item.subject,
+                "notes": item.notes,
+                "started_at": item.started_at.isoformat(),
+                "ended_at": item.ended_at.isoformat() if item.ended_at else None,
+                "task": item.task.title if item.task_id else None,
+            }
+            for item in StudySession.objects.filter(user=user).select_related("task").order_by("pk")
+        ],
     }
     response = HttpResponse(
         json.dumps(payload, ensure_ascii=False, indent=2),
@@ -906,6 +916,70 @@ def data_export(request):
     response["Content-Disposition"] = 'attachment; filename="edutoolshub-data-export.json"'
     response["Cache-Control"] = "no-store"
     return response
+
+
+@login_required
+def study_mode(request):
+    sessions = StudySession.objects.filter(user=request.user).select_related("task")
+    active_session = sessions.filter(is_active=True).first()
+    today = timezone.localdate()
+    week_start = today - timedelta(days=today.weekday())
+    today_seconds = sum(
+        max(0, int(((item.ended_at or timezone.now()) - item.started_at).total_seconds()))
+        for item in sessions.filter(started_at__date=today)
+    )
+    week_seconds = sum(
+        max(0, int(((item.ended_at or timezone.now()) - item.started_at).total_seconds()))
+        for item in sessions.filter(started_at__date__gte=week_start)
+    )
+    return render(request, "dashboard/study_mode.html", {
+        "active_session": active_session,
+        "sessions": sessions[:20],
+        "today_minutes": today_seconds // 60,
+        "week_minutes": week_seconds // 60,
+        "form": StudySessionForm(user=request.user),
+    })
+
+
+@login_required
+@require_POST
+def study_start(request):
+    form = StudySessionForm(request.POST, user=request.user)
+    if not form.is_valid():
+        return render(request, "dashboard/study_mode.html", {
+            "active_session": StudySession.objects.filter(user=request.user, is_active=True).first(),
+            "sessions": StudySession.objects.filter(user=request.user)[:20],
+            "form": form,
+        })
+    try:
+        with transaction.atomic():
+            active = StudySession.objects.select_for_update().filter(
+                user=request.user, is_active=True
+            ).first()
+            if active is None:
+                session = form.save(commit=False)
+                session.user = request.user
+                session.save()
+                messages.success(request, "Study session started.")
+            else:
+                messages.info(request, "You already have an active study session.")
+    except IntegrityError:
+        messages.info(request, "You already have an active study session.")
+    return redirect("study-mode")
+
+
+@login_required
+@require_POST
+def study_finish(request, pk):
+    with transaction.atomic():
+        session = get_object_or_404(
+            StudySession.objects.select_for_update(), pk=pk, user=request.user, is_active=True
+        )
+        session.ended_at = timezone.now()
+        session.is_active = False
+        session.save(update_fields=["ended_at", "is_active"])
+    messages.success(request, "Study session saved.")
+    return redirect("study-mode")
 
 
 @login_required

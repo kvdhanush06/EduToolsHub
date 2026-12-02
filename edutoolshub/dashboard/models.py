@@ -2,6 +2,7 @@ from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import F, Q
+from django.utils import timezone
 
 PRIORITY_CHOICES = [
     (1, "Low"),
@@ -221,3 +222,37 @@ class UserPreferences(models.Model):
 
     def __str__(self):
         return f"Preferences for {self.user.get_username()}"
+
+
+class StudySession(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="study_sessions")
+    task = models.ForeignKey(
+        Todo, null=True, blank=True, on_delete=models.SET_NULL, related_name="study_sessions"
+    )
+    subject = models.CharField(max_length=80, blank=True, default="")
+    notes = models.TextField(blank=True, default="")
+    started_at = models.DateTimeField(default=timezone.now)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["-started_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user"], condition=Q(is_active=True), name="dashboard_one_active_study_session"
+            ),
+            models.CheckConstraint(
+                condition=Q(is_active=True, ended_at__isnull=True)
+                | Q(is_active=False, ended_at__isnull=False),
+                name="dashboard_study_session_end_state",
+            ),
+        ]
+        indexes = [models.Index(fields=["user", "started_at"], name="dashboard_study_user_start_idx")]
+
+    def __str__(self):
+        return f"{self.subject or 'Study'} session for {self.user.get_username()}"
+
+    @property
+    def duration_minutes(self):
+        end = self.ended_at or timezone.now()
+        return max(0, int((end - self.started_at).total_seconds()) // 60)
