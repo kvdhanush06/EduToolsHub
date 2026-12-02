@@ -9,6 +9,7 @@ urlpatterns = [
     path("offline/", views.offline_page, name="offline"),
     path("", views.home, name="home"),
     path("notes/", views.notes, name="notes"),
+    path("notes/preview/", views.notes_preview, name="notes-preview"),
     path("notes/folders/", views.create_note_folder, name="create-note-folder"),
     path("notes/<int:pk>/revisions/<int:revision_pk>/restore/", views.restore_note_revision, name="restore-note-revision"),
     path("data/export/", views.data_export, name="data-export"),

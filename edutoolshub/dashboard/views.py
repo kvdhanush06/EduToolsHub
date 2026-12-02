@@ -14,7 +14,7 @@ from django.db.models import Count, F, Max, Q
 from django.db.models.functions import Lower
 from django.db.models.functions import TruncDate
 from django.core.paginator import Paginator
-from django.http import HttpResponse, HttpResponseBadRequest
+from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.utils.decorators import method_decorator
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -275,6 +275,12 @@ def edit_note(request, pk):
     else:
         form = NotesForm(instance=note, user=request.user)
     return render(request, "dashboard/note_edit.html", {"form": form, "note": note})
+
+
+@login_required
+@require_POST
+def notes_preview(request):
+    return JsonResponse({"html": render_markdown(request.POST.get("content", ""))})
 
 
 def _note_revision_values(note):

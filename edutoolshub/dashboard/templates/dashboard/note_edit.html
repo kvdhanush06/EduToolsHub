@@ -10,7 +10,29 @@
       <h1 id="edit-note-title" class="h2">Edit note</h1>
       <form method="post">
         {% csrf_token %}
-        {{ form|crispy }}
+        {{ form.title|as_crispy_field }}
+        <div class="mb-3" data-markdown-editor data-preview-url="{% url 'notes-preview' %}">
+          <div class="btn-toolbar mb-2" role="toolbar" aria-label="Markdown formatting">
+            <div class="btn-group btn-group-sm flex-wrap" role="group" aria-label="Insert Markdown formatting">
+              <button class="btn btn-outline-secondary" type="button" data-wrap-before="**" data-wrap-after="**">Bold</button>
+              <button class="btn btn-outline-secondary" type="button" data-wrap-before="*" data-wrap-after="*">Italic</button>
+              <button class="btn btn-outline-secondary" type="button" data-line-prefix="## ">Heading</button>
+              <button class="btn btn-outline-secondary" type="button" data-line-prefix="- ">List</button>
+              <button class="btn btn-outline-secondary" type="button" data-line-prefix="- [ ] ">Checklist</button>
+              <button class="btn btn-outline-secondary" type="button" data-wrap-before="[" data-wrap-after="](https://example.com)">Link</button>
+              <button class="btn btn-outline-secondary" type="button" data-wrap-before="`" data-wrap-after="`">Code</button>
+            </div>
+          </div>
+          {{ form.description|as_crispy_field }}
+          <p class="form-text" id="markdown-preview-status" aria-live="polite">Preview updates as you type. Markdown preview contains no raw HTML or images.</p>
+          <section class="border rounded p-3 mt-2" aria-labelledby="markdown-preview-title">
+            <h2 class="h6" id="markdown-preview-title">Preview</h2>
+            <div id="markdown-preview" aria-live="off"></div>
+          </section>
+        </div>
+        {{ form.category|as_crispy_field }}
+        {{ form.tags|as_crispy_field }}
+        {{ form.folder|as_crispy_field }}
         <div class="d-flex flex-wrap gap-2 mt-3">
           <button class="btn btn-primary" type="submit">Save changes</button>
           <a class="btn btn-outline-secondary" href="{% url 'notes-detail' note.pk %}">Cancel</a>
@@ -19,4 +41,52 @@
     </div>
   </div>
 </section>
+<script>
+(() => {
+  const wrapper = document.querySelector('[data-markdown-editor]');
+  const editor = document.getElementById('id_description');
+  const preview = document.getElementById('markdown-preview');
+  const status = document.getElementById('markdown-preview-status');
+  const csrf = document.querySelector('input[name="csrfmiddlewaretoken"]');
+  if (!wrapper || !editor || !preview || !csrf) return;
+  let timer = null, controller = null;
+  const renderPreview = async () => {
+    if (controller) controller.abort();
+    controller = new AbortController();
+    try {
+      const response = await fetch(wrapper.dataset.previewUrl, {
+        method: 'POST', credentials: 'same-origin', signal: controller.signal,
+        headers: {'Content-Type': 'application/x-www-form-urlencoded', 'X-CSRFToken': csrf.value},
+        body: new URLSearchParams({content: editor.value})
+      });
+      if (!response.ok) throw new Error('Preview request failed');
+      const result = await response.json();
+      preview.innerHTML = result.html;
+    } catch (error) {
+      if (error.name !== 'AbortError') status.textContent = 'Preview is temporarily unavailable.';
+    }
+  };
+  const schedulePreview = () => { clearTimeout(timer); timer = setTimeout(renderPreview, 300); };
+  wrapper.querySelectorAll('[data-wrap-before], [data-line-prefix]').forEach(button => {
+    button.addEventListener('click', () => {
+      const start = editor.selectionStart, end = editor.selectionEnd;
+      const selected = editor.value.slice(start, end);
+      let before = button.dataset.wrapBefore || '', after = button.dataset.wrapAfter || '';
+      let replacement;
+      if (button.dataset.linePrefix) {
+        const lines = (selected || 'List item').split('\n');
+        replacement = lines.map(line => button.dataset.linePrefix + line).join('\n');
+        before = after = '';
+      } else {
+        replacement = before + (selected || 'text') + after;
+      }
+      editor.setRangeText(replacement, start, end, 'select');
+      editor.focus();
+      schedulePreview();
+    });
+  });
+  editor.addEventListener('input', schedulePreview);
+  renderPreview();
+})();
+</script>
 {% endblock content %}
