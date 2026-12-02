@@ -13,10 +13,14 @@ class NotesForm(forms.ModelForm):
 
 class UserPreferencesForm(forms.ModelForm):
     timezone = forms.ChoiceField(choices=[])
+    reminder_minutes = forms.IntegerField(min_value=5, max_value=10080, required=False)
 
     class Meta:
         model = UserPreferences
-        fields = ["timezone", "theme"]
+        fields = [
+            "timezone", "theme", "task_reminders", "homework_reminders",
+            "exam_reminders", "reminder_minutes",
+        ]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -24,6 +28,9 @@ class UserPreferencesForm(forms.ModelForm):
 
         zones = sorted(available_timezones())
         self.fields["timezone"].choices = [(zone, zone) for zone in zones]
+
+    def clean_reminder_minutes(self):
+        return self.cleaned_data.get("reminder_minutes") or self.instance.reminder_minutes or 60
 
 
 class StudySessionForm(forms.ModelForm):

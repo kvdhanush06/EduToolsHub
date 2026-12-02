@@ -218,6 +218,10 @@ class UserPreferences(models.Model):
     )
     timezone = models.CharField(max_length=64, default="UTC")
     theme = models.CharField(max_length=10, choices=THEME_CHOICES, default="system")
+    task_reminders = models.BooleanField(default=True)
+    homework_reminders = models.BooleanField(default=True)
+    exam_reminders = models.BooleanField(default=True)
+    reminder_minutes = models.PositiveSmallIntegerField(default=60)
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
@@ -347,3 +351,27 @@ class StudyGoal(models.Model):
     def save(self, *args, **kwargs):
         self.full_clean()
         return super().save(*args, **kwargs)
+
+
+class Notification(models.Model):
+    KIND_CHOICES = [
+        ("task", "Task reminder"),
+        ("homework", "Assignment reminder"),
+        ("exam", "Exam reminder"),
+        ("overdue", "Overdue notice"),
+        ("summary", "Study summary"),
+    ]
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="notifications")
+    kind = models.CharField(max_length=20, choices=KIND_CHOICES)
+    message = models.CharField(max_length=300)
+    source_key = models.CharField(max_length=150)
+    scheduled_for = models.DateTimeField(default=timezone.now)
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "source_key"], name="dashboard_notification_source_unique")
+        ]
+        indexes = [models.Index(fields=["user", "read_at", "created_at"], name="dashboard_notif_user_idx")]

@@ -23,7 +23,7 @@ from .forms import (ConversationLengthForm, ConversationMassForm,
                     HomeworkStepForm, NotesForm, StudyGoalForm, StudySessionForm,
                     ToDoForm, TodoDependencyForm, TodoSubtaskForm,
                     UserPreferencesForm, UserRegistrationForm)
-from .models import CalendarEvent, HomeWork, HomeworkStep, Notes, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
+from .models import CalendarEvent, HomeWork, HomeworkStep, Notes, Notification, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
 from .markdown_service import render_markdown
 from .search_query import filter_all_tokens
 from .services import (convert_length, convert_mass, lookup_dictionary,
@@ -973,6 +973,23 @@ def account_delete(request):
 
 
 @login_required
+def notification_list(request):
+    return render(request, "dashboard/notifications.html", {
+        "notifications": Notification.objects.filter(user=request.user)[:100],
+    })
+
+
+@login_required
+@require_POST
+def notification_read(request, pk):
+    notification = get_object_or_404(Notification, pk=pk, user=request.user)
+    if notification.read_at is None:
+        notification.read_at = timezone.now()
+        notification.save(update_fields=["read_at"])
+    return redirect("notifications")
+
+
+@login_required
 def data_export(request):
     """Download a JSON archive containing only the signed-in user's records."""
     user = request.user
@@ -1078,6 +1095,26 @@ def data_export(request):
             if StudyGoal.objects.filter(user=user).exists()
             else None
         ),
+        "notification_preferences": (
+            {
+                "task_reminders": user.preferences.task_reminders,
+                "homework_reminders": user.preferences.homework_reminders,
+                "exam_reminders": user.preferences.exam_reminders,
+                "reminder_minutes": user.preferences.reminder_minutes,
+            }
+            if UserPreferences.objects.filter(user=user).exists()
+            else None
+        ),
+        "notifications": [
+            {
+                "kind": item.kind,
+                "message": item.message,
+                "scheduled_for": item.scheduled_for.isoformat(),
+                "created_at": item.created_at.isoformat(),
+                "read_at": item.read_at.isoformat() if item.read_at else None,
+            }
+            for item in Notification.objects.filter(user=user).order_by("pk")
+        ],
     }
     response = HttpResponse(
         json.dumps(payload, ensure_ascii=False, indent=2),
