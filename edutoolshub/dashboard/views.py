@@ -1,6 +1,7 @@
 import calendar as month_calendar
 from datetime import date, datetime, time, timedelta
 import json
+from urllib.parse import urlsplit
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -20,7 +21,7 @@ from .forms import (ConversationLengthForm, ConversationMassForm,
                     HomeworkStepForm, NotesForm, StudySessionForm,
                     ToDoForm, TodoDependencyForm, TodoSubtaskForm,
                     UserPreferencesForm, UserRegistrationForm)
-from .models import HomeWork, HomeworkStep, Notes, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
+from .models import HomeWork, HomeworkStep, Notes, SavedResource, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
 from .markdown_service import render_markdown
 from .search_query import filter_all_tokens
 from .services import (convert_length, convert_mass, lookup_dictionary,
@@ -29,6 +30,7 @@ from .services import (convert_length, convert_mass, lookup_dictionary,
 from .task_recurrence import next_due_datetime
 from .task_dependencies import create_task_dependency
 from .task_suggestions import next_task_for, task_suggestion_reason
+from .templatetags.resource_tags import external_url
 
 
 LIST_PAGE_SIZE = 20
@@ -733,13 +735,61 @@ def resource_search(request):
         error = "Search terms must be 200 characters or fewer."
     elif query and providers:
         results = search_all_resources(query, providers=providers)
+    saved_urls = set(SavedResource.objects.filter(user=request.user).values_list("url", flat=True))
     return render(request, "dashboard/resource_search.html", {
         "query": query,
         "provider_choices": provider_choices,
         "selected_providers": providers,
         "results": results,
         "search_error": error,
+        "saved_urls": saved_urls,
     })
+
+
+@login_required
+def saved_resources(request):
+    collection = request.GET.get("collection", "")[:80].strip()
+    resources = SavedResource.objects.filter(user=request.user)
+    if collection:
+        resources = resources.filter(collection__iexact=collection)
+    collections = SavedResource.objects.filter(user=request.user).exclude(
+        collection=""
+    ).order_by("collection").values_list("collection", flat=True).distinct()
+    return render(request, "dashboard/saved_resources.html", {
+        "resources": resources[:100], "collection": collection, "collections": collections,
+    })
+
+
+@login_required
+@require_POST
+def save_resource(request):
+    provider = request.POST.get("provider", "")[:20]
+    title = request.POST.get("title", "").strip()[:300]
+    url = request.POST.get("url", "").strip()[:1000]
+    description = request.POST.get("description", "").strip()[:5000]
+    collection = request.POST.get("collection", "").strip()[:80]
+    if (
+        provider not in dict(SavedResource.PROVIDER_CHOICES)
+        or not title
+        or not external_url(url)
+        or urlsplit(url).scheme.lower() != "https"
+    ):
+        return HttpResponseBadRequest("Invalid resource details.")
+    SavedResource.objects.get_or_create(
+        user=request.user, url=url,
+        defaults={"provider": provider, "title": title, "description": description, "collection": collection},
+    )
+    messages.success(request, "Resource saved to your library.")
+    return redirect("saved-resources")
+
+
+@login_required
+@require_POST
+def delete_saved_resource(request, pk):
+    resource = get_object_or_404(SavedResource, pk=pk, user=request.user)
+    resource.delete()
+    messages.success(request, "Saved resource removed.")
+    return redirect("saved-resources")
 
 
 @login_required
@@ -907,6 +957,18 @@ def data_export(request):
                 "task": item.task.title if item.task_id else None,
             }
             for item in StudySession.objects.filter(user=user).select_related("task").order_by("pk")
+        ],
+        "saved_resources": [
+            {
+                "provider": item.provider,
+                "title": item.title,
+                "url": item.url,
+                "description": item.description,
+                "collection": item.collection,
+                "is_favorite": item.is_favorite,
+                "created_at": item.created_at.isoformat(),
+            }
+            for item in SavedResource.objects.filter(user=user).order_by("pk")
         ],
     }
     response = HttpResponse(

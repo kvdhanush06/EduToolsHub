@@ -30,6 +30,18 @@
           <h2 class="h5">{{ result.title }}</h2>
           <p>{{ result.description|truncatechars:400 }}</p>
           {% if result.url|external_url %}<a href="{{ result.url|external_url }}" target="_blank" rel="noopener noreferrer">Open resource</a>{% endif %}
+          {% if result.url|external_url %}
+          {% if result.url in saved_urls %}<span class="badge text-bg-success ms-2">Saved</span>
+          {% else %}<form method="post" action="{% url 'save-resource' %}" class="mt-3 d-flex gap-2">
+            {% csrf_token %}
+            <input type="hidden" name="provider" value="{{ result.provider }}">
+            <input type="hidden" name="title" value="{{ result.title }}">
+            <input type="hidden" name="url" value="{{ result.url|external_url }}">
+            <input type="hidden" name="description" value="{{ result.description|truncatechars:400 }}">
+            <label class="visually-hidden" for="collection-{{ forloop.counter }}">Collection</label>
+            <input class="form-control form-control-sm" id="collection-{{ forloop.counter }}" name="collection" maxlength="80" placeholder="Collection (optional)">
+            <button class="btn btn-sm btn-outline-primary" type="submit">Save</button>
+          </form>{% endif %}{% endif %}
         </div></article>
       </div>
       {% endfor %}

@@ -1,0 +1,27 @@
+{% extends 'dashboard/base.html' %}
+{% block title %}Saved learning resources - EduToolsHub{% endblock title %}
+{% block content %}
+<main class="container py-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div><h1 class="h2 mb-1">Saved resources</h1><p class="text-muted mb-0">Your personal learning library.</p></div>
+        <a class="btn btn-primary" href="{% url 'resource-search' %}">Find resources</a>
+    </div>
+    <form method="get" class="mb-3">
+        <label class="form-label" for="resource-collection">Filter by collection</label>
+        <div class="input-group">
+            <select class="form-select" id="resource-collection" name="collection">
+                <option value="">All collections</option>
+                {% for option in collections %}<option value="{{ option }}" {% if collection == option %}selected{% endif %}>{{ option }}</option>{% endfor %}
+            </select><button class="btn btn-outline-primary" type="submit">Filter</button>
+        </div>
+    </form>
+    {% if resources %}<div class="list-group">
+    {% for resource in resources %}<article class="list-group-item d-flex flex-wrap justify-content-between gap-3">
+        <div><p class="small text-muted mb-1">{{ resource.get_provider_display }}{% if resource.collection %} · {{ resource.collection }}{% endif %}</p>
+            <h2 class="h5 mb-1"><a href="{{ resource.url }}" target="_blank" rel="noopener noreferrer">{{ resource.title }}</a></h2>
+            {% if resource.description %}<p class="mb-0">{{ resource.description }}</p>{% endif %}</div>
+        <form method="post" action="{% url 'delete-saved-resource' resource.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" type="submit">Remove</button></form>
+    </article>{% endfor %}
+    </div>{% else %}<p class="text-muted">No saved resources here yet. Search the catalog and save something useful.</p>{% endif %}
+</main>
+{% endblock content %}

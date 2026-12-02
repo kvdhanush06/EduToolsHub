@@ -263,3 +263,30 @@ class StudySession(models.Model):
     def duration_seconds(self):
         end = self.ended_at or (self.paused_at if self.is_paused else timezone.now())
         return max(0, int((end - self.started_at).total_seconds()) - self.paused_seconds)
+
+
+class SavedResource(models.Model):
+    PROVIDER_CHOICES = [
+        ("wikipedia", "Wikipedia"),
+        ("dictionary", "Dictionary"),
+        ("books", "Google Books"),
+        ("youtube", "YouTube"),
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="saved_resources")
+    provider = models.CharField(max_length=20, choices=PROVIDER_CHOICES)
+    title = models.CharField(max_length=300)
+    url = models.URLField(max_length=1000)
+    description = models.TextField(blank=True, default="")
+    collection = models.CharField(max_length=80, blank=True, default="")
+    is_favorite = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "url"], name="dashboard_saved_resource_unique")
+        ]
+        indexes = [
+            models.Index(fields=["user", "collection"], name="dashboard_res_collection_idx")
+        ]
