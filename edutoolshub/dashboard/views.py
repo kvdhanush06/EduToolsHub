@@ -819,6 +819,37 @@ def move_todo(request, pk):
 
 @login_required
 @require_POST
+def reorder_todo(request, pk):
+    target_id = request.POST.get("target_id", "")
+    placement = request.POST.get("placement", "")
+    if not target_id.isdecimal() or int(target_id) <= 0:
+        return HttpResponseBadRequest("target_id must be a positive task identifier.")
+    if placement not in {"before", "after"}:
+        return HttpResponseBadRequest("placement must be before or after.")
+    target_id = int(target_id)
+
+    with transaction.atomic():
+        task = get_object_or_404(Todo.objects.select_for_update(), pk=pk, user=request.user)
+        target = get_object_or_404(
+            Todo.objects.select_for_update(),
+            pk=target_id, user=request.user, is_archived=task.is_archived,
+        )
+        if task.pk != target.pk:
+            siblings = list(Todo.objects.select_for_update().filter(
+                user=request.user, is_archived=task.is_archived,
+            ).order_by("position", "pk"))
+            siblings.remove(task)
+            target_index = next(index for index, item in enumerate(siblings) if item.pk == target.pk)
+            insert_at = target_index if placement == "before" else target_index + 1
+            siblings.insert(insert_at, task)
+            for index, item in enumerate(siblings):
+                item.position = index * 10
+            Todo.objects.bulk_update(siblings, ["position"])
+    return HttpResponse(status=204)
+
+
+@login_required
+@require_POST
 def bulk_todo(request):
     raw_ids = request.POST.getlist("todo_ids")
     action = request.POST.get("action")

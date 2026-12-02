@@ -88,7 +88,9 @@ ToDo - EduToolsHub
             <button class="btn btn-outline-secondary" type="submit">Apply</button>
         </form>
         <div class="table-responsive">
+            {% if sort == "custom" %}<p id="task-order-help" class="small text-muted">Drag a task row to reorder it. Use the up and down controls in Actions for keyboard or touch reordering.</p>{% endif %}
             <table class="table table-striped table-hover">
+        {% if sort == "custom" %}<caption class="visually-hidden">Tasks in custom order. Drag rows to reorder or use the up and down action buttons.</caption>{% endif %}
         <thead>
             <tr>
                 <th scope="col">#</th>
@@ -105,8 +107,8 @@ ToDo - EduToolsHub
         </thead>
         <tbody>
             {% for todo in todos %}
-            <tr>
-                <th scope="row">{{ forloop.counter }}</th>
+            <tr{% if sort == "custom" %} draggable="true" data-task-id="{{ todo.pk }}" data-reorder-url="{% url 'reorder-todo' todo.pk %}" aria-describedby="task-order-help"{% endif %}>
+                <th scope="row">{{ forloop.counter }}{% if sort == "custom" %}<span class="ms-1 text-muted" aria-hidden="true" title="Drag to reorder">↕</span>{% endif %}</th>
                 <td><input class="form-check-input" type="checkbox" form="bulk-todo-form" name="todo_ids" value="{{ todo.pk }}" aria-label="Select {{ todo.title }}"></td>
                 <td>{{ todo.title }}{% if todo.notes %}<br><small class="text-muted">{{ todo.notes|truncatechars:160 }}</small>{% endif %}</td>
                 <td>{{ todo.category|default:"Uncategorized" }}{% if todo.tags %}<br><small>{{ todo.tags }}</small>{% endif %}</td>
@@ -178,3 +180,48 @@ ToDo - EduToolsHub
     </form>
 </div>
 {% endblock content %}
+{% if sort == "custom" %}
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    const body = document.querySelector('.table-responsive tbody');
+    if (!body) return;
+    let dragged = null;
+    body.addEventListener('dragstart', function (event) {
+      const row = event.target.closest('tr[data-task-id]');
+      if (!row) return;
+      dragged = row;
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', row.dataset.taskId);
+    });
+    body.addEventListener('dragover', function (event) {
+      const target = event.target.closest('tr[data-task-id]');
+      if (!dragged || !target || target === dragged) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+    });
+    body.addEventListener('drop', function (event) {
+      const target = event.target.closest('tr[data-task-id]');
+      if (!dragged || !target || target === dragged) return;
+      event.preventDefault();
+      const midpoint = target.getBoundingClientRect().top + target.offsetHeight / 2;
+      const placement = event.clientY < midpoint ? 'before' : 'after';
+      const csrf = body.querySelector('input[name="csrfmiddlewaretoken"]');
+      if (!csrf) return;
+      const form = document.createElement('form');
+      form.method = 'post';
+      form.action = dragged.dataset.reorderUrl;
+      form.hidden = true;
+      [["csrfmiddlewaretoken", csrf.value], ["target_id", target.dataset.taskId], ["placement", placement]].forEach(function (field) {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = field[0];
+        input.value = field[1];
+        form.appendChild(input);
+      });
+      document.body.appendChild(form);
+      form.submit();
+    });
+    body.addEventListener('dragend', function () { dragged = null; });
+  });
+</script>
+{% endif %}

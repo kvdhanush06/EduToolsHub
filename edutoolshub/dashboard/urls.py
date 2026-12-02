@@ -43,6 +43,7 @@ urlpatterns = [
     path("youtube/", views.youtube, name="youtube"),
     path("todo/", views.todo, name="todo"),
     path("todo/<int:pk>/move/", views.move_todo, name="move-todo"),
+    path("todo/<int:pk>/reorder/", views.reorder_todo, name="reorder-todo"),
     path("todo/calendar/", views.todo_calendar, name="todo-calendar"),
     path("calendar/events/create/", views.calendar_event_create, name="calendar-event-create"),
     path("calendar/events/<int:pk>/edit/", views.calendar_event_edit, name="calendar-event-edit"),
