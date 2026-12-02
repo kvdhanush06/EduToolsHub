@@ -26,12 +26,33 @@ TASK_STATUS_CHOICES = [
 ]
 
 
+class NoteFolder(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="note_folders")
+    name = models.CharField(max_length=80)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name", "pk"]
+        constraints = [models.UniqueConstraint(fields=["user", "name"], name="dashboard_note_folder_unique")]
+
+    def clean(self):
+        super().clean()
+        self.name = (self.name or "").strip()
+        if not self.name:
+            raise ValidationError({"name": "Folder name is required."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+
 class Notes(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     title = models.CharField(max_length=200)
     description = models.TextField()
     category = models.CharField(max_length=80, blank=True, default="")
     tags = models.CharField(max_length=250, blank=True, default="")
+    folder = models.ForeignKey("NoteFolder", null=True, blank=True, on_delete=models.SET_NULL, related_name="notes")
     is_pinned = models.BooleanField(default=False)
     is_favorite = models.BooleanField(default=False)
     is_archived = models.BooleanField(default=False)
@@ -60,6 +81,8 @@ class Notes(models.Model):
         if len(normalized) > 10:
             raise ValidationError({"tags": "Use no more than 10 tags."})
         self.tags = ", ".join(normalized)
+        if self.folder_id and self.user_id and self.folder.user_id != self.user_id:
+            raise ValidationError({"folder": "Choose a folder owned by your account."})
 
     def save(self, *args, **kwargs):
         update_fields = kwargs.get("update_fields")

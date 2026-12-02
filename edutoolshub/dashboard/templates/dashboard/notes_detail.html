@@ -7,6 +7,7 @@
         <div class="col-12 col-md-10 col-lg-8">
             <div class="content-section p-4 mt-4">
                 <h2 class="mb-2">{{ note.title }}</h2>
+                {% if note.folder %}<p class="small text-muted">Folder: {{ note.folder.name }}</p>{% endif %}
                 <a class="btn btn-outline-primary btn-sm" href="{% url 'edit-note' note.pk %}">Edit note</a>
                 <hr>
                 <div class="description mt-3">

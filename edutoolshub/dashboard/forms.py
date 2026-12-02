@@ -2,7 +2,7 @@ from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 
-from .models import CalendarEvent, Flashcard, HomeWork, HomeworkStep, Notes, StudyGoal, StudySession, Todo, TodoSubtask, UserPreferences
+from .models import CalendarEvent, Flashcard, HomeWork, HomeworkStep, NoteFolder, Notes, StudyGoal, StudySession, Todo, TodoSubtask, UserPreferences
 
 
 class PracticeQuizForm(forms.Form):
@@ -35,7 +35,18 @@ class PracticeQuizForm(forms.Form):
 class NotesForm(forms.ModelForm):
     class Meta:
         model = Notes
-        fields = ["title", "description", "category", "tags"]
+        fields = ["title", "description", "category", "tags", "folder"]
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["folder"].required = False
+        self.fields["folder"].queryset = NoteFolder.objects.filter(user=user) if user else NoteFolder.objects.none()
+
+
+class NoteFolderForm(forms.ModelForm):
+    class Meta:
+        model = NoteFolder
+        fields = ["name"]
 
 
 class FlashcardForm(forms.ModelForm):

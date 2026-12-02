@@ -15,7 +15,12 @@ Notes - EduToolsHub
                 <option value="">All categories</option>
                 {% for option in categories %}<option value="{{ option }}" {% if category == option %}selected{% endif %}>{{ option }}</option>{% endfor %}
             </select>
+            <select class="form-select" name="folder" aria-label="Filter notes by folder">
+                <option value="">All folders</option>
+                {% for folder in folders %}<option value="{{ folder.pk }}" {% if folder_id == folder.pk %}selected{% endif %}>{{ folder.name }}</option>{% endfor %}
+            </select>
             <input type="hidden" name="archived" value="{% if archived %}1{% else %}0{% endif %}">
+            {% if favorites_only %}<input type="hidden" name="favorites" value="1">{% endif %}
             <button class="btn btn-outline-primary" type="submit">Search</button>
             {% if query or category or tag %}<a class="btn btn-outline-secondary" href="{% url 'notes' %}{% if archived %}?archived=1{% endif %}">Clear</a>{% endif %}
         </div>
@@ -34,6 +39,7 @@ Notes - EduToolsHub
                         {% if note.is_favorite %}<span class="badge text-bg-danger">Favorite</span>{% endif %}
                         <a href="{% url 'notes-detail' note.id %}" class="text-decoration-none">{{ note.title }}</a>
                         {% if note.category %}<span class="badge text-bg-light">{{ note.category }}</span>{% endif %}
+                        {% if note.folder %}<span class="badge text-bg-secondary">{{ note.folder.name }}</span>{% endif %}
                         {% if note.tags %}<div class="small text-muted mt-1">{{ note.tags }}</div>{% endif %}
                     </div>
                     <div class="card-body flex-grow-1">{{ note.description|slice:"0:100" }}</div>
@@ -55,6 +61,12 @@ Notes - EduToolsHub
 </div>
 
 <div class="container mt-4">
+    <details class="mb-3"><summary class="btn btn-outline-secondary">Create a folder</summary>
+        <form method="post" action="{% url 'create-note-folder' %}" class="d-flex gap-2 mt-2">{% csrf_token %}
+            <label class="visually-hidden" for="note-folder-name">Folder name</label><input class="form-control" id="note-folder-name" name="name" maxlength="80" required placeholder="Folder name">
+            <button class="btn btn-outline-primary" type="submit">Create folder</button>
+        </form>
+    </details>
     <form method="POST">
         {% csrf_token %}
         <fieldset class="form-group">

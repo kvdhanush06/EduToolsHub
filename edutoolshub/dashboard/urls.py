@@ -6,6 +6,7 @@ from .seo_views import robots, sitemap
 urlpatterns = [
     path("", views.home, name="home"),
     path("notes/", views.notes, name="notes"),
+    path("notes/folders/", views.create_note_folder, name="create-note-folder"),
     path("data/export/", views.data_export, name="data-export"),
     path("preferences/", views.update_preferences, name="preferences"),
     path("account/delete/", views.account_delete, name="account-delete"),

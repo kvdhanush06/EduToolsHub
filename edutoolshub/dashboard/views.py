@@ -20,12 +20,12 @@ from django.utils import timezone
 from django.views import generic
 from django.views.decorators.http import require_http_methods, require_POST
 
-from .forms import (ConversationLengthForm, ConversationMassForm, FlashcardForm, PracticeQuizForm,
+from .forms import (ConversationLengthForm, ConversationMassForm, FlashcardForm, NoteFolderForm, PracticeQuizForm,
                     AccountDeletionForm, CalendarEventForm, ConversionForm, DashboardForm, HomeWorkForm,
                     HomeworkStepForm, NotesForm, StudyGoalForm, StudySessionForm,
                     OnboardingForm, ToDoForm, TodoDependencyForm, TodoSubtaskForm,
                     UserPreferencesForm, UserRegistrationForm)
-from .models import CalendarEvent, Flashcard, FlashcardReview, HomeWork, HomeworkStep, NoteLink, Notes, Notification, PracticeQuestion, PracticeQuiz, QuizAttempt, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
+from .models import CalendarEvent, Flashcard, FlashcardReview, HomeWork, HomeworkStep, NoteFolder, NoteLink, Notes, Notification, PracticeQuestion, PracticeQuiz, QuizAttempt, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
 from .markdown_service import render_markdown
 from .calendar_recurrence import event_occurrences
 from .search_query import filter_all_tokens
@@ -106,7 +106,7 @@ def home(request):
 @login_required
 def notes(request):
     if request.method == "POST":
-        form = NotesForm(request.POST)
+        form = NotesForm(request.POST, user=request.user)
         if form.is_valid():
             note = form.save(commit=False)
             note.user = request.user
@@ -116,7 +116,7 @@ def notes(request):
         else:
             messages.error(request, "Please correct the errors below.")
     else:
-        form = NotesForm()
+        form = NotesForm(user=request.user)
 
     query = request.GET.get("q", "")[:200]
     archived = request.GET.get("archived") == "1"
@@ -124,6 +124,10 @@ def notes(request):
     queryset = Notes.objects.filter(user=request.user, is_archived=archived)
     if favorites_only:
         queryset = queryset.filter(is_favorite=True)
+    raw_folder = request.GET.get("folder", "")
+    folder_id = int(raw_folder) if raw_folder.isdecimal() and int(raw_folder) > 0 else None
+    if folder_id:
+        queryset = queryset.filter(folder_id=folder_id)
     category = request.GET.get("category", "")[:80].strip()
     tag = request.GET.get("tag", "")[:40].strip()
     if category:
@@ -145,6 +149,8 @@ def notes(request):
         "notes": page_obj, "page_obj": page_obj, "form": form, "query": query,
         "category": category, "tag": tag, "categories": categories, "archived": archived,
         "favorites_only": favorites_only,
+        "folders": NoteFolder.objects.filter(user=request.user),
+        "folder_id": folder_id,
     }
     return render(request, "dashboard/notes.html", context)
 
@@ -186,6 +192,20 @@ def favorite_note(request, pk):
 
 @login_required
 @require_POST
+def create_note_folder(request):
+    form = NoteFolderForm(request.POST)
+    if form.is_valid():
+        folder, created = NoteFolder.objects.get_or_create(
+            user=request.user, name=form.cleaned_data["name"].strip()
+        )
+        messages.success(request, "Folder created." if created else "That folder already exists.")
+        return redirect(f"{reverse('notes')}?folder={folder.pk}")
+    messages.error(request, "Enter a folder name.")
+    return redirect("notes")
+
+
+@login_required
+@require_POST
 def delete_note(request, pk=None):
     # Only delete if the note belongs to the requesting user
     note = get_object_or_404(Notes, id=pk, user=request.user)
@@ -198,13 +218,13 @@ def delete_note(request, pk=None):
 def edit_note(request, pk):
     note = get_object_or_404(Notes, id=pk, user=request.user)
     if request.method == "POST":
-        form = NotesForm(request.POST, instance=note)
+        form = NotesForm(request.POST, instance=note, user=request.user)
         if form.is_valid():
             form.save()
             messages.success(request, "Note updated successfully")
             return redirect("notes-detail", pk=note.pk)
     else:
-        form = NotesForm(instance=note)
+        form = NotesForm(instance=note, user=request.user)
     return render(request, "dashboard/note_edit.html", {"form": form, "note": note})
 
 
@@ -1255,6 +1275,7 @@ def data_export(request):
                 "tags": item.tags,
                 "is_pinned": item.is_pinned,
                 "is_favorite": item.is_favorite,
+                "folder": item.folder.name if item.folder_id else None,
                 "is_archived": item.is_archived,
                 "linked_notes": [link.target.title for link in item.outgoing_links.all()],
                 "updated_at": item.updated_at.isoformat(),
