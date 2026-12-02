@@ -1,0 +1,33 @@
+{% extends 'dashboard/base.html' %}
+{% block title %}Search your workspace - EduToolsHub{% endblock title %}
+{% block content %}
+<main class="container py-4">
+    <h1 class="h2">Search your workspace</h1>
+    <form method="get" action="{% url 'global-search' %}" role="search" class="mb-4">
+        <label for="global-search-query" class="form-label">Search tasks, homework, and notes</label>
+        <div class="input-group">
+            <input id="global-search-query" class="form-control" type="search" name="q" maxlength="200" value="{{ query }}" autofocus>
+            <button class="btn btn-primary" type="submit">Search</button>
+        </div>
+    </form>
+    {% if search_error %}<p class="alert alert-warning" role="alert">{{ search_error }}</p>{% endif %}
+    {% if query and not search_error %}
+        {% for kind, items in results.items %}
+        <section class="mb-4" aria-labelledby="search-{{ kind }}">
+            <h2 class="h4" id="search-{{ kind }}">{{ kind|capfirst }}</h2>
+            {% if items %}
+            <ul class="list-group">
+                {% for item in items %}
+                <li class="list-group-item">
+                    {% if kind == "tasks" %}<a href="{% url 'edit-todo' item.pk %}">{{ item.title }}</a>
+                    {% elif kind == "homework" %}<a href="{% url 'edit-homework' item.pk %}">{{ item.title }}</a> <span class="text-muted">· {{ item.subject }}</span>
+                    {% else %}<a href="{% url 'notes-detail' item.pk %}">{{ item.title }}</a>{% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}<p class="text-muted">No matching {{ kind }}.</p>{% endif %}
+        </section>
+        {% endfor %}
+    {% elif not search_error %}<p class="text-muted">Search for an assignment, task, or note.</p>{% endif %}
+</main>
+{% endblock content %}

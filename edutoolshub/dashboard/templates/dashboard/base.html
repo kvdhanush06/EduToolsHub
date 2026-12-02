@@ -67,6 +67,9 @@
             </li>
             {% if user.is_authenticated %}
             <li class="nav-item">
+              <button class="nav-link" type="button" id="open-global-search" aria-haspopup="dialog">Search <kbd>Ctrl K</kbd></button>
+            </li>
+            <li class="nav-item">
               <a class="nav-link" href="{% url 'profile' %}">Profile</a>
             </li>
             <li class="nav-item dropdown">
@@ -117,6 +120,19 @@
     {% endblock content %}
 
   </main>
+  {% if user.is_authenticated %}
+  <dialog id="global-search-dialog" aria-labelledby="global-search-dialog-title" class="p-4 rounded border shadow" style="max-width: 38rem; width: calc(100% - 2rem);">
+    <form method="get" action="{% url 'global-search' %}">
+      <h2 class="h5" id="global-search-dialog-title">Search your workspace</h2>
+      <label class="visually-hidden" for="global-search-dialog-input">Search tasks, homework, and notes</label>
+      <div class="input-group">
+        <input class="form-control" id="global-search-dialog-input" type="search" name="q" maxlength="200" placeholder="Tasks, homework, notes…">
+        <button class="btn btn-primary" type="submit">Search</button>
+        <button class="btn btn-outline-secondary" type="button" id="close-global-search">Close</button>
+      </div>
+    </form>
+  </dialog>
+  {% endif %}
   <!-- Footer -->
   <footer class="mt-5">
     <div class="container text-center py-3">
@@ -137,6 +153,20 @@
     document.addEventListener('DOMContentLoaded', function () {
       const alerts = document.querySelectorAll('.alert');
       alerts.forEach(a => setTimeout(() => { try { a.remove(); } catch(e){} }, 4000));
+      const dialog = document.getElementById('global-search-dialog');
+      const openButton = document.getElementById('open-global-search');
+      const input = document.getElementById('global-search-dialog-input');
+      if (dialog && openButton && input) {
+        const open = () => { if (!dialog.open) dialog.showModal(); input.focus(); };
+        openButton.addEventListener('click', open);
+        document.getElementById('close-global-search').addEventListener('click', () => dialog.close());
+        document.addEventListener('keydown', event => {
+          if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+            event.preventDefault(); open();
+          }
+          if (event.key === 'Escape' && dialog.open) dialog.close();
+        });
+      }
     });
   </script>
 </body>

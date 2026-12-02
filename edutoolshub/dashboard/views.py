@@ -846,3 +846,30 @@ def data_export(request):
     response["Content-Disposition"] = 'attachment; filename="edutoolshub-data-export.json"'
     response["Cache-Control"] = "no-store"
     return response
+
+
+@login_required
+def global_search(request):
+    query = request.GET.get("q", "").strip()
+    results = {"tasks": [], "homework": [], "notes": []}
+    error = ""
+    if len(query) > 200:
+        error = "Search terms must be 200 characters or fewer."
+    elif query:
+        results = {
+            "tasks": list(filter_all_tokens(
+                Todo.objects.filter(user=request.user, is_archived=False), query,
+                ("title", "description", "category", "tags"),
+            ).order_by("is_finished", "due", "pk")[:10]),
+            "homework": list(filter_all_tokens(
+                HomeWork.objects.filter(user=request.user), query,
+                ("title", "description", "subject"),
+            ).order_by("is_finished", "due", "pk")[:10]),
+            "notes": list(filter_all_tokens(
+                Notes.objects.filter(user=request.user, is_archived=False), query,
+                ("title", "description", "category", "tags"),
+            ).order_by("-is_pinned", "-updated_at", "-pk")[:10]),
+        }
+    return render(request, "dashboard/global_search.html", {
+        "query": query, "results": results, "search_error": error,
+    })
