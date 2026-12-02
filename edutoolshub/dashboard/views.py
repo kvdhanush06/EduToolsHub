@@ -207,8 +207,13 @@ def todo(request):
         form = ToDoForm()
 
     query = request.GET.get("q", "")[:200]
-    queryset = Todo.objects.filter(user=request.user).order_by("pk")
-    queryset = filter_all_tokens(queryset, query, ("title", "description"))
+    show_archived = request.GET.get("archived") == "1"
+    queryset = Todo.objects.filter(
+        user=request.user, is_archived=show_archived
+    ).order_by("pk")
+    queryset = filter_all_tokens(
+        queryset, query, ("title", "description", "category", "tags")
+    )
     page_obj = _page(request, queryset)
     todos_done = page_obj.paginator.count == 0
     context = {
@@ -217,6 +222,7 @@ def todo(request):
         "page_obj": page_obj,
         "todos_done": todos_done,
         "query": query,
+        "show_archived": show_archived,
     }
     return render(request, "dashboard/todo.html", context)
 
@@ -230,6 +236,22 @@ def update_todo(request, pk=None):
         return HttpResponseBadRequest("is_finished must be 0 or 1.")
     todo.is_finished = is_finished
     todo.save()
+    return redirect("todo")
+
+
+@login_required
+@require_POST
+def archive_todo(request, pk):
+    todo_item = get_object_or_404(Todo, pk=pk, user=request.user)
+    action = request.POST.get("action")
+    if action not in {"archive", "restore"}:
+        return HttpResponseBadRequest("action must be archive or restore.")
+    todo_item.is_archived = action == "archive"
+    todo_item.save(update_fields=["is_archived"])
+    messages.success(
+        request,
+        "Task archived." if todo_item.is_archived else "Task restored.",
+    )
     return redirect("todo")
 
 

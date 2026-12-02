@@ -18,6 +18,7 @@ urlpatterns = [
     path("conversion/", views.conversion, name="conversion"),
     path("update_homework/<int:pk>", views.update_homework, name="update-homework"),
     path("update_todo/<int:pk>", views.update_todo, name="update-todo"),
+    path("archive_todo/<int:pk>", views.archive_todo, name="archive-todo"),
     path("delete_homework/<int:pk>", views.delete_homework, name="delete-homework"),
     path("edit_homework/<int:pk>", views.edit_homework, name="edit-homework"),
     path("delete_todo/<int:pk>", views.delete_todo, name="delete-todo"),

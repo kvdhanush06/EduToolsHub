@@ -50,14 +50,24 @@ class Todo(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     title = models.CharField(max_length=100)
     description = models.TextField(blank=True, default="")
+    category = models.CharField(max_length=80, blank=True, default="")
+    tags = models.CharField(max_length=250, blank=True, default="")
     due = models.DateTimeField(null=True, blank=True)
     priority = models.PositiveSmallIntegerField(choices=PRIORITY_CHOICES, default=2)
     estimated_minutes = models.PositiveIntegerField(default=15)
     is_finished = models.BooleanField(default=False)
+    is_archived = models.BooleanField(default=False)
 
     class Meta:
         indexes = [
-            models.Index(fields=["user", "is_finished"], name="dashboard_todo_user_done_idx")
+            models.Index(fields=["user", "is_finished"], name="dashboard_todo_user_done_idx"),
+            models.Index(
+                fields=["user", "is_archived", "is_finished"],
+                name="dashboard_todo_archive_idx",
+            ),
+            models.Index(
+                fields=["user", "category"], name="dashboard_todo_category_idx"
+            ),
         ]
 
     def __str__(self):

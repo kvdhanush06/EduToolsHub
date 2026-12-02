@@ -6,6 +6,10 @@ ToDo - EduToolsHub
 {% endblock title %}
 {% block content %}
 <div class="container">
+    <nav class="nav nav-pills mb-3" aria-label="Task lists">
+        <a class="nav-link{% if not show_archived %} active{% endif %}" href="{% url 'todo' %}">Active tasks</a>
+        <a class="nav-link{% if show_archived %} active{% endif %}" href="{% url 'todo' %}?archived=1">Archived tasks</a>
+    </nav>
     <form method="get" class="mb-3" role="search">
         <label class="form-label" for="todo-query">Search tasks</label>
         <div class="input-group">
@@ -21,11 +25,12 @@ ToDo - EduToolsHub
             <tr>
                 <th scope="col">#</th>
                 <th scope="col">Title</th>
+                <th scope="col">Category and tags</th>
                 <th scope="col">Due</th>
                 <th scope="col">Priority</th>
                 <th scope="col">Estimated time</th>
                 <th scope="col">Status</th>
-                <th scope="col">Delete</th>
+                <th scope="col">Actions</th>
             </tr>
         </thead>
         <tbody>
@@ -33,6 +38,7 @@ ToDo - EduToolsHub
             <tr>
                 <th scope="row">{{ forloop.counter }}</th>
                 <td>{{ todo.title }}</td>
+                <td>{{ todo.category|default:"Uncategorized" }}{% if todo.tags %}<br><small>{{ todo.tags }}</small>{% endif %}</td>
                 <td>{% if todo.due %}{{ todo.due }}{% else %}<span class="text-muted">No due date</span>{% endif %}</td>
                 <td>{{ todo.get_priority_display }}</td>
                 <td>{{ todo.estimated_minutes }} min</td>
@@ -55,7 +61,14 @@ ToDo - EduToolsHub
                         </button>
                     </form>
                 </td>
-                <td><form method="post" action="{% url 'delete-todo' todo.id %}">{% csrf_token %}<button type="submit" class="btn btn-link text-danger p-0" aria-label="Delete {{ todo.title }}"><i class="fa fa-trash fa-2x" aria-hidden="true"></i></button></form></td>
+                <td>
+                    <form method="post" action="{% url 'archive-todo' todo.id %}">
+                        {% csrf_token %}
+                        {% if show_archived %}<input type="hidden" name="action" value="restore"><button type="submit" class="btn btn-sm btn-outline-primary">Restore</button>
+                        {% else %}<input type="hidden" name="action" value="archive"><button type="submit" class="btn btn-sm btn-outline-secondary">Archive</button>{% endif %}
+                    </form>
+                    <form method="post" action="{% url 'delete-todo' todo.id %}">{% csrf_token %}<button type="submit" class="btn btn-link text-danger p-0" aria-label="Delete {{ todo.title }}"><i class="fa fa-trash fa-2x" aria-hidden="true"></i></button></form>
+                </td>
             </tr>
             {% endfor %}
         </tbody>
@@ -64,8 +77,10 @@ ToDo - EduToolsHub
     {% else %}
     {% if query %}
     <p class="text-muted">No tasks match your search.</p>
+    {% elif show_archived %}
+    <p class="text-muted">No archived tasks yet.</p>
     {% else %}
-    <h4>All tasks have been done!! Create to add more</h4>
+    <h4>No active tasks yet. Create a task to get started.</h4>
     {% endif %}
     {% endif %}
     </div>
@@ -74,7 +89,7 @@ ToDo - EduToolsHub
     <form method="POST">
         {% csrf_token %}
         <fieldset class="form-group">
-            <legend class="border-bottom mb-4">Create Todo</legend>
+        <legend class="border-bottom mb-4">Create task</legend>
             {{ form|crispy }}
         </fieldset>
         <div class="form-group">

@@ -41,7 +41,10 @@ class DashboardForm(forms.Form):
 class ToDoForm(forms.ModelForm):
     class Meta:
         model = Todo
-        fields = ["title", "description", "due", "priority", "estimated_minutes", "is_finished"]
+        fields = [
+            "title", "description", "category", "tags", "due", "priority",
+            "estimated_minutes", "is_finished",
+        ]
         widgets = {"due": DateTimeLocalInput()}
 
     def __init__(self, *args, **kwargs):
@@ -49,6 +52,25 @@ class ToDoForm(forms.ModelForm):
         self.fields["due"].required = False
         self.fields["estimated_minutes"].min_value = 5
         self.fields["estimated_minutes"].max_value = 480
+
+    def clean_category(self):
+        return " ".join(self.cleaned_data.get("category", "").split())
+
+    def clean_tags(self):
+        value = self.cleaned_data.get("tags", "")
+        tags = []
+        seen = set()
+        for raw_tag in value.split(","):
+            tag = " ".join(raw_tag.split()).casefold()
+            if not tag or tag in seen:
+                continue
+            if len(tag) > 40:
+                raise forms.ValidationError("Each tag must be 40 characters or fewer.")
+            seen.add(tag)
+            tags.append(tag)
+        if len(tags) > 10:
+            raise forms.ValidationError("Use no more than 10 tags per task.")
+        return ", ".join(tags)
 
 
 class ConversionForm(forms.Form):
