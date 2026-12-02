@@ -1,11 +1,20 @@
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models import Q
 
 PRIORITY_CHOICES = [
     (1, "Low"),
     (2, "Medium"),
     (3, "High"),
     (4, "Urgent"),
+]
+
+RECURRENCE_CHOICES = [
+    ("none", "Does not repeat"),
+    ("daily", "Daily"),
+    ("weekly", "Weekly"),
+    ("monthly", "Monthly"),
 ]
 
 
@@ -53,6 +62,16 @@ class Todo(models.Model):
     category = models.CharField(max_length=80, blank=True, default="")
     tags = models.CharField(max_length=250, blank=True, default="")
     due = models.DateTimeField(null=True, blank=True)
+    recurrence = models.CharField(
+        max_length=10, choices=RECURRENCE_CHOICES, default="none"
+    )
+    recurrence_source = models.OneToOneField(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="generated_occurrence",
+    )
     priority = models.PositiveSmallIntegerField(choices=PRIORITY_CHOICES, default=2)
     estimated_minutes = models.PositiveIntegerField(default=15)
     is_finished = models.BooleanField(default=False)
@@ -69,6 +88,18 @@ class Todo(models.Model):
                 fields=["user", "category"], name="dashboard_todo_category_idx"
             ),
         ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(recurrence__in=["none", "daily", "weekly", "monthly"])
+                & (Q(recurrence="none") | Q(due__isnull=False)),
+                name="dashboard_todo_recurrence_due",
+            )
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.recurrence != "none" and self.due is None:
+            raise ValidationError({"due": "A recurring task needs a due date."})
 
     def __str__(self):
         return self.title

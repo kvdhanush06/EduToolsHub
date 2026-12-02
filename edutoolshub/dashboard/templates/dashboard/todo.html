@@ -27,6 +27,7 @@ ToDo - EduToolsHub
                 <th scope="col">Title</th>
                 <th scope="col">Category and tags</th>
                 <th scope="col">Due</th>
+                <th scope="col">Repeats</th>
                 <th scope="col">Priority</th>
                 <th scope="col">Estimated time</th>
                 <th scope="col">Status</th>
@@ -40,6 +41,7 @@ ToDo - EduToolsHub
                 <td>{{ todo.title }}</td>
                 <td>{{ todo.category|default:"Uncategorized" }}{% if todo.tags %}<br><small>{{ todo.tags }}</small>{% endif %}</td>
                 <td>{% if todo.due %}{{ todo.due }}{% else %}<span class="text-muted">No due date</span>{% endif %}</td>
+                <td>{{ todo.get_recurrence_display }}</td>
                 <td>{{ todo.get_priority_display }}</td>
                 <td>{{ todo.estimated_minutes }} min</td>
                 <td>

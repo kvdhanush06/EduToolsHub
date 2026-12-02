@@ -42,16 +42,23 @@ class ToDoForm(forms.ModelForm):
     class Meta:
         model = Todo
         fields = [
-            "title", "description", "category", "tags", "due", "priority",
-            "estimated_minutes", "is_finished",
+            "title", "description", "category", "tags", "due", "recurrence",
+            "priority", "estimated_minutes", "is_finished",
         ]
         widgets = {"due": DateTimeLocalInput()}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["due"].required = False
+        self.fields["recurrence"].required = False
+        self.fields["recurrence"].initial = (
+            self.instance.recurrence if self.instance.pk else "none"
+        )
         self.fields["estimated_minutes"].min_value = 5
         self.fields["estimated_minutes"].max_value = 480
+
+    def clean_recurrence(self):
+        return self.cleaned_data.get("recurrence") or "none"
 
     def clean_category(self):
         return " ".join(self.cleaned_data.get("category", "").split())
@@ -71,6 +78,12 @@ class ToDoForm(forms.ModelForm):
         if len(tags) > 10:
             raise forms.ValidationError("Use no more than 10 tags per task.")
         return ", ".join(tags)
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if cleaned_data.get("recurrence", "none") != "none" and not cleaned_data.get("due"):
+            self.add_error("due", "A recurring task needs a due date.")
+        return cleaned_data
 
 
 class TodoSubtaskForm(forms.ModelForm):

@@ -18,6 +18,7 @@ from .search_query import filter_all_tokens
 from .services import (convert_length, convert_mass, lookup_dictionary,
                        lookup_wikipedia, search_all_resources, search_books,
                        search_youtube)
+from .task_recurrence import next_due_datetime
 
 
 LIST_PAGE_SIZE = 20
@@ -232,12 +233,33 @@ def todo(request):
 @login_required
 @require_POST
 def update_todo(request, pk=None):
-    todo = get_object_or_404(Todo, id=pk, user=request.user)
-    is_finished = _requested_completion_state(request, todo)
-    if is_finished is None:
+    requested_state = request.POST.get("is_finished")
+    if requested_state is not None and requested_state not in {"0", "1"}:
         return HttpResponseBadRequest("is_finished must be 0 or 1.")
-    todo.is_finished = is_finished
-    todo.save()
+    with transaction.atomic():
+        todo = get_object_or_404(
+            Todo.objects.select_for_update(), pk=pk, user=request.user
+        )
+        is_finished = _requested_completion_state(request, todo)
+        if is_finished is None:
+            return HttpResponseBadRequest("is_finished must be 0 or 1.")
+        todo.is_finished = is_finished
+        todo.save(update_fields=["is_finished"])
+        if is_finished and todo.recurrence != "none":
+            Todo.objects.get_or_create(
+                recurrence_source=todo,
+                defaults={
+                    "user": todo.user,
+                    "title": todo.title,
+                    "description": todo.description,
+                    "category": todo.category,
+                    "tags": todo.tags,
+                    "due": next_due_datetime(todo.due, todo.recurrence),
+                    "recurrence": todo.recurrence,
+                    "priority": todo.priority,
+                    "estimated_minutes": todo.estimated_minutes,
+                },
+            )
     return redirect("todo")
 
 
