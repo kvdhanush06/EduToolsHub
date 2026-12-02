@@ -33,6 +33,7 @@ class Notes(models.Model):
     category = models.CharField(max_length=80, blank=True, default="")
     tags = models.CharField(max_length=250, blank=True, default="")
     is_pinned = models.BooleanField(default=False)
+    is_favorite = models.BooleanField(default=False)
     is_archived = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -42,6 +43,7 @@ class Notes(models.Model):
         indexes = [
             models.Index(fields=["user"], name="dashboard_notes_user_idx"),
             models.Index(fields=["user", "is_archived", "is_pinned"], name="dashboard_note_state_idx"),
+            models.Index(fields=["user", "is_archived", "is_favorite"], name="dashboard_note_favorite_idx"),
         ]
 
     def clean(self):

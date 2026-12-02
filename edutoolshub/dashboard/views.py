@@ -120,7 +120,10 @@ def notes(request):
 
     query = request.GET.get("q", "")[:200]
     archived = request.GET.get("archived") == "1"
+    favorites_only = request.GET.get("favorites") == "1"
     queryset = Notes.objects.filter(user=request.user, is_archived=archived)
+    if favorites_only:
+        queryset = queryset.filter(is_favorite=True)
     category = request.GET.get("category", "")[:80].strip()
     tag = request.GET.get("tag", "")[:40].strip()
     if category:
@@ -141,6 +144,7 @@ def notes(request):
     context = {
         "notes": page_obj, "page_obj": page_obj, "form": form, "query": query,
         "category": category, "tag": tag, "categories": categories, "archived": archived,
+        "favorites_only": favorites_only,
     }
     return render(request, "dashboard/notes.html", context)
 
@@ -168,6 +172,15 @@ def pin_note(request, pk):
     note.is_pinned = action == "pin"
     note.save(update_fields=["is_pinned", "updated_at"])
     messages.success(request, "Note pinned." if note.is_pinned else "Note unpinned.")
+    return redirect("notes")
+
+
+@login_required
+@require_POST
+def favorite_note(request, pk):
+    note = get_object_or_404(Notes, pk=pk, user=request.user)
+    note.is_favorite = not note.is_favorite
+    note.save(update_fields=["is_favorite", "updated_at"])
     return redirect("notes")
 
 
@@ -1241,6 +1254,7 @@ def data_export(request):
                 "category": item.category,
                 "tags": item.tags,
                 "is_pinned": item.is_pinned,
+                "is_favorite": item.is_favorite,
                 "is_archived": item.is_archived,
                 "linked_notes": [link.target.title for link in item.outgoing_links.all()],
                 "updated_at": item.updated_at.isoformat(),
