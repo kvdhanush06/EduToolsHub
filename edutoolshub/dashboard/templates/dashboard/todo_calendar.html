@@ -13,11 +13,17 @@
             <div class="col-12"><button class="btn btn-primary" type="submit">Add event</button></div>
         </form></div>
     </details>
-    <nav class="d-flex align-items-center justify-content-between mb-3" aria-label="Calendar month navigation">
-        <a class="btn btn-outline-secondary" href="?month={{ previous_month }}" aria-label="Previous month">Previous</a>
+    <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Calendar view">
+        <a class="btn btn-sm {% if calendar_mode == 'month' %}btn-primary{% else %}btn-outline-primary{% endif %}" href="?view=month&month={{ month_key }}">Month</a>
+        <a class="btn btn-sm {% if calendar_mode == 'week' %}btn-primary{% else %}btn-outline-primary{% endif %}" href="?view=week&date={{ view_date }}">Week</a>
+        <a class="btn btn-sm {% if calendar_mode == 'day' %}btn-primary{% else %}btn-outline-primary{% endif %}" href="?view=day&date={{ view_date }}">Day</a>
+    </div>
+    <nav class="d-flex align-items-center justify-content-between mb-3" aria-label="Calendar navigation">
+        <a class="btn btn-outline-secondary" href="{{ previous_href }}" aria-label="Previous {{ calendar_mode }}">Previous</a>
         <h2 class="h4 mb-0" aria-live="polite">{{ month_title }}</h2>
-        <div class="d-flex gap-2"><a class="btn btn-outline-secondary" href="{% url 'calendar-export' %}">Export ICS</a><a class="btn btn-outline-secondary" href="?month={{ next_month }}" aria-label="Next month">Next</a></div>
+        <div class="d-flex gap-2"><a class="btn btn-outline-secondary" href="{% url 'calendar-export' %}">Export ICS</a><a class="btn btn-outline-secondary" href="{{ next_href }}" aria-label="Next {{ calendar_mode }}">Next</a></div>
     </nav>
+    {% if calendar_mode == "month" %}
     <div class="table-responsive">
         <table class="table table-bordered align-top">
                     <caption class="visually-hidden">Academic events and task deadlines in {{ month_title }}</caption>
@@ -56,5 +62,14 @@
             </tbody>
         </table>
     </div>
+    {% else %}
+    <section aria-label="Tasks and events this {{ calendar_mode }}">
+        {% for day in days %}<article class="border rounded p-3 mb-3"><h3 class="h5">{{ day.date|date:"l, F j" }}</h3>
+            {% if day.tasks %}<h4 class="h6">Tasks</h4><ul>{% for task in day.tasks %}<li><a href="{% url 'edit-todo' task.pk %}">{{ task.title }}</a>{% if task.due %} · {{ task.due|date:"g:i A" }}{% endif %} · {{ task.get_priority_display }}</li>{% endfor %}</ul>{% endif %}
+            {% if day.events %}<h4 class="h6">Events</h4><ul>{% for event in day.events %}<li><a href="{% url 'calendar-event-edit' event.pk %}">{{ event.title }}</a>{% if not event.is_all_day %} · {{ event.starts_at|date:"g:i A" }}{% endif %} · {{ event.get_category_display }}</li>{% endfor %}</ul>{% endif %}
+            {% if not day.tasks and not day.events %}<p class="text-muted mb-0">Nothing scheduled.</p>{% endif %}
+        </article>{% endfor %}
+    </section>
+    {% endif %}
 </main>
 {% endblock content %}

@@ -483,6 +483,16 @@ def todo(request):
 
 @login_required
 def todo_calendar(request):
+    calendar_mode = request.GET.get("view", "month")
+    if calendar_mode not in {"month", "week", "day"}:
+        calendar_mode = "month"
+    today = timezone.localdate()
+    try:
+        selected_date = date.fromisoformat(request.GET.get("date", ""))
+        if selected_date.year < 1900 or selected_date.year > 9998:
+            raise ValueError
+    except (TypeError, ValueError):
+        selected_date = today
     raw_month = request.GET.get("month", "")
     try:
         first_day = date.fromisoformat(f"{raw_month}-01")
@@ -493,15 +503,19 @@ def todo_calendar(request):
         ):
             raise ValueError
     except (TypeError, ValueError):
-        today = timezone.localdate()
         first_day = today.replace(day=1)
 
-    if first_day.month == 12:
-        next_month = date(first_day.year + 1, 1, 1)
+    if calendar_mode == "day":
+        range_start_day = selected_date
+        range_end_day = selected_date + timedelta(days=1)
+    elif calendar_mode == "week":
+        range_start_day = selected_date - timedelta(days=selected_date.weekday())
+        range_end_day = range_start_day + timedelta(days=7)
     else:
-        next_month = date(first_day.year, first_day.month + 1, 1)
-    start = timezone.make_aware(datetime.combine(first_day, time.min))
-    end = timezone.make_aware(datetime.combine(next_month, time.min))
+        range_start_day = first_day
+        range_end_day = date(first_day.year + 1, 1, 1) if first_day.month == 12 else date(first_day.year, first_day.month + 1, 1)
+    start = timezone.make_aware(datetime.combine(range_start_day, time.min))
+    end = timezone.make_aware(datetime.combine(range_end_day, time.min))
     task_by_day = {}
     due_tasks = Todo.objects.filter(
         user=request.user,
@@ -517,29 +531,42 @@ def todo_calendar(request):
         user=request.user, starts_at__lt=end, ends_at__gte=start
     ).order_by("starts_at", "pk")
     for event in events:
-        local_date = timezone.localtime(event.starts_at).date()
-        event_by_day.setdefault(local_date, []).append(event)
+        event_start = max(timezone.localtime(event.starts_at).date(), range_start_day)
+        event_end = min(timezone.localtime(event.ends_at - timedelta(microseconds=1)).date(), range_end_day - timedelta(days=1))
+        event_day = event_start
+        while event_day <= event_end:
+            event_by_day.setdefault(event_day, []).append(event)
+            event_day += timedelta(days=1)
 
-    weeks = [
-        [
-            {
-                "date": day,
-                "in_month": day.month == first_day.month,
-                "tasks": task_by_day.get(day, []),
-                "events": event_by_day.get(day, []),
-            }
-            for day in week
-        ]
-        for week in month_calendar.Calendar(firstweekday=0).monthdatescalendar(
-            first_day.year, first_day.month
-        )
-    ]
+    if calendar_mode == "month":
+        visible_dates = [day for week in month_calendar.Calendar(firstweekday=0).monthdatescalendar(first_day.year, first_day.month) for day in week]
+    else:
+        visible_dates = [range_start_day + timedelta(days=offset) for offset in range((range_end_day - range_start_day).days)]
+    days = [{"date": day, "in_month": day.month == first_day.month,
+             "tasks": task_by_day.get(day, []), "events": event_by_day.get(day, [])}
+            for day in visible_dates]
+    days_by_date = {item["date"]: item for item in days}
+    weeks = [[days_by_date[day] for day in week]
+             for week in month_calendar.Calendar(firstweekday=0).monthdatescalendar(first_day.year, first_day.month)] if calendar_mode == "month" else []
     previous_month = first_day - timedelta(days=1)
+    if calendar_mode == "month":
+        previous_href = f"?view=month&month={previous_month.strftime('%Y-%m')}"
+        next_href = f"?view=month&month={range_end_day.strftime('%Y-%m')}"
+        heading = first_day.strftime("%B %Y")
+    else:
+        delta = timedelta(days=1 if calendar_mode == "day" else 7)
+        previous_href = f"?view={calendar_mode}&date={(range_start_day - delta).isoformat()}"
+        next_href = f"?view={calendar_mode}&date={(range_start_day + delta).isoformat()}"
+        heading = range_start_day.strftime("%A, %B %d, %Y") if calendar_mode == "day" else f"{range_start_day:%b %d} – {(range_end_day - timedelta(days=1)):%b %d, %Y}"
     context = {
-        "month_title": first_day.strftime("%B %Y"),
+        "month_title": heading,
+        "calendar_mode": calendar_mode,
+        "view_date": (first_day if calendar_mode == "month" else range_start_day).isoformat(),
+        "month_key": first_day.strftime("%Y-%m"),
+        "days": days,
         "weeks": weeks,
-        "previous_month": previous_month.strftime("%Y-%m"),
-        "next_month": next_month.strftime("%Y-%m"),
+        "previous_href": previous_href,
+        "next_href": next_href,
         "event_form": CalendarEventForm(user=request.user),
         "calendar_events": events,
     }
