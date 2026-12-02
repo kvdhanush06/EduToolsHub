@@ -71,11 +71,56 @@ def notes(request):
         form = NotesForm()
 
     query = request.GET.get("q", "")[:200]
-    queryset = Notes.objects.filter(user=request.user).order_by("pk")
+    archived = request.GET.get("archived") == "1"
+    queryset = Notes.objects.filter(user=request.user, is_archived=archived)
+    category = request.GET.get("category", "")[:80].strip()
+    tag = request.GET.get("tag", "")[:40].strip()
+    if category:
+        queryset = queryset.filter(category__iexact=category)
+    if tag:
+        normalized_tag = tag.casefold()
+        queryset = queryset.extra(
+            where=[
+                "(',' || replace(lower(tags), ', ', ',') || ',') LIKE %s"
+            ],
+            params=[f"%,{normalized_tag},%"],
+        )
     queryset = filter_all_tokens(queryset, query, ("title", "description"))
+    queryset = queryset.order_by("-is_pinned", "-updated_at", "-pk")
     page_obj = _page(request, queryset)
-    context = {"notes": page_obj, "page_obj": page_obj, "form": form, "query": query}
+    categories = (Notes.objects.filter(user=request.user, is_archived=archived)
+                  .exclude(category="").order_by("category").values_list("category", flat=True).distinct())
+    context = {
+        "notes": page_obj, "page_obj": page_obj, "form": form, "query": query,
+        "category": category, "tag": tag, "categories": categories, "archived": archived,
+    }
     return render(request, "dashboard/notes.html", context)
+
+
+@login_required
+@require_POST
+def archive_note(request, pk):
+    note = get_object_or_404(Notes, pk=pk, user=request.user)
+    action = request.POST.get("action")
+    if action not in {"archive", "restore"}:
+        return HttpResponseBadRequest("Invalid archive action.")
+    note.is_archived = action == "archive"
+    note.save(update_fields=["is_archived", "updated_at"])
+    messages.success(request, "Note archived." if note.is_archived else "Note restored.")
+    return redirect("notes")
+
+
+@login_required
+@require_POST
+def pin_note(request, pk):
+    note = get_object_or_404(Notes, pk=pk, user=request.user)
+    action = request.POST.get("action")
+    if action not in {"pin", "unpin"}:
+        return HttpResponseBadRequest("Invalid pin action.")
+    note.is_pinned = action == "pin"
+    note.save(update_fields=["is_pinned", "updated_at"])
+    messages.success(request, "Note pinned." if note.is_pinned else "Note unpinned.")
+    return redirect("notes")
 
 
 @login_required

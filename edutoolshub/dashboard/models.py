@@ -22,11 +22,41 @@ class Notes(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     title = models.CharField(max_length=200)
     description = models.TextField()
+    category = models.CharField(max_length=80, blank=True, default="")
+    tags = models.CharField(max_length=250, blank=True, default="")
+    is_pinned = models.BooleanField(default=False)
+    is_archived = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         verbose_name = "Note"
         verbose_name_plural = "Notes"
-        indexes = [models.Index(fields=["user"], name="dashboard_notes_user_idx")]
+        indexes = [
+            models.Index(fields=["user"], name="dashboard_notes_user_idx"),
+            models.Index(fields=["user", "is_archived", "is_pinned"], name="dashboard_note_state_idx"),
+        ]
+
+    def clean(self):
+        super().clean()
+        self.category = (self.category or "").strip()[:80]
+        normalized = []
+        seen = set()
+        for raw_tag in (self.tags or "").split(","):
+            tag = raw_tag.strip()[:40]
+            key = tag.casefold()
+            if tag and key not in seen:
+                normalized.append(tag)
+                seen.add(key)
+        if len(normalized) > 10:
+            raise ValidationError({"tags": "Use no more than 10 tags."})
+        self.tags = ", ".join(normalized)
+
+    def save(self, *args, **kwargs):
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None:
+            kwargs["update_fields"] = set(update_fields) | {"category", "tags"}
+        self.clean()
+        return super().save(*args, **kwargs)
 
     def __str__(self):
         return self.title

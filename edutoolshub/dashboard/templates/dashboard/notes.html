@@ -10,18 +10,35 @@ Notes - EduToolsHub
         <label class="form-label" for="notes-query">Search notes</label>
         <div class="input-group">
             <input class="form-control" id="notes-query" type="search" name="q" maxlength="200" value="{{ query }}" placeholder="Search title and content">
+            <input class="form-control" type="search" name="tag" maxlength="40" value="{{ tag }}" placeholder="Filter by tag" aria-label="Filter notes by tag">
+            <select class="form-select" name="category" aria-label="Filter notes by category">
+                <option value="">All categories</option>
+                {% for option in categories %}<option value="{{ option }}" {% if category == option %}selected{% endif %}>{{ option }}</option>{% endfor %}
+            </select>
+            <input type="hidden" name="archived" value="{% if archived %}1{% else %}0{% endif %}">
             <button class="btn btn-outline-primary" type="submit">Search</button>
-            {% if query %}<a class="btn btn-outline-secondary" href="{% url 'notes' %}">Clear</a>{% endif %}
+            {% if query or category or tag %}<a class="btn btn-outline-secondary" href="{% url 'notes' %}{% if archived %}?archived=1{% endif %}">Clear</a>{% endif %}
         </div>
     </form>
+    <div class="d-flex gap-2 mb-3" role="group" aria-label="Note archive view">
+        <a class="btn btn-sm {% if not archived %}btn-primary{% else %}btn-outline-primary{% endif %}" href="{% url 'notes' %}">Active notes</a>
+        <a class="btn btn-sm {% if archived %}btn-primary{% else %}btn-outline-primary{% endif %}" href="{% url 'notes' %}?archived=1">Archived notes</a>
+    </div>
     <div class="row g-4">
         {% for note in notes %}
         <div class="col-12 col-sm-6 col-md-4 col-lg-3 d-flex">
             <div class="card h-100 d-flex flex-column w-100">
-                    <div class="card-header"><a href="{% url 'notes-detail' note.id %}" class="text-decoration-none">{{ note.title }}</a></div>
+                    <div class="card-header">
+                        {% if note.is_pinned %}<span class="badge text-bg-warning">Pinned</span>{% endif %}
+                        <a href="{% url 'notes-detail' note.id %}" class="text-decoration-none">{{ note.title }}</a>
+                        {% if note.category %}<span class="badge text-bg-light">{{ note.category }}</span>{% endif %}
+                        {% if note.tags %}<div class="small text-muted mt-1">{{ note.tags }}</div>{% endif %}
+                    </div>
                     <div class="card-body flex-grow-1">{{ note.description|slice:"0:100" }}</div>
                     <div class="card-footer mt-auto d-flex align-items-center justify-content-between">
                         <a class="btn btn-sm btn-outline-primary" href="{% url 'edit-note' note.id %}">Edit</a>
+                        <form method="post" action="{% url 'pin-note' note.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary" type="submit" name="action" value="{% if note.is_pinned %}unpin{% else %}pin{% endif %}">{% if note.is_pinned %}Unpin{% else %}Pin{% endif %}</button></form>
+                        <form method="post" action="{% url 'archive-note' note.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary" type="submit" name="action" value="{% if archived %}restore{% else %}archive{% endif %}">{% if archived %}Restore{% else %}Archive{% endif %}</button></form>
                         <form method="post" action="{% url 'delete-note' note.id %}">{% csrf_token %}<button type="submit" class="btn btn-link text-danger p-0" aria-label="Delete {{ note.title }}"><i class="fa fa-trash fa-2x" aria-hidden="true"></i></button></form>
                     </div>
                 </div>

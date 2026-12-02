@@ -8,7 +8,7 @@ from .models import HomeWork, HomeworkStep, Notes, Todo, TodoSubtask
 class NotesForm(forms.ModelForm):
     class Meta:
         model = Notes
-        fields = ["title", "description"]
+        fields = ["title", "description", "category", "tags"]
 
 
 class DateInput(forms.DateInput):
