@@ -29,6 +29,7 @@ urlpatterns = [
     path("resources/saved/<int:pk>/delete/", views.delete_saved_resource, name="delete-saved-resource"),
     path("notes/<int:pk>/archive/", views.archive_note, name="archive-note"),
     path("notes/<int:pk>/pin/", views.pin_note, name="pin-note"),
+    path("notes/<int:pk>/links/", views.link_note, name="link-note"),
     path("homework/", views.homework, name="homework"),
     path("homework/bulk/", views.bulk_homework, name="bulk-homework"),
     path("homework/<int:pk>/archive/", views.archive_homework, name="archive-homework"),

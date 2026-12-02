@@ -12,6 +12,14 @@
                 <div class="description mt-3">
                     {{ rendered_content|safe }}
                 </div>
+                <hr>
+                <section aria-labelledby="related-notes-heading">
+                    <h3 class="h5" id="related-notes-heading">Related notes</h3>
+                    <ul>{% for link in related_notes %}<li><a href="{% url 'notes-detail' link.target.pk %}">{{ link.target.title }}</a>
+                        <form class="d-inline" method="post" action="{% url 'link-note' note.pk %}">{% csrf_token %}<input type="hidden" name="action" value="unlink"><input type="hidden" name="target_note" value="{{ link.target.pk }}"><button class="btn btn-sm btn-link text-danger" type="submit">Remove link</button></form>
+                    </li>{% empty %}<li class="text-muted">No linked notes yet.</li>{% endfor %}</ul>
+                    {% if available_notes %}<form method="post" action="{% url 'link-note' note.pk %}" class="d-flex gap-2 align-items-end">{% csrf_token %}<input type="hidden" name="action" value="link"><div><label class="form-label" for="related-note-select">Link another note</label><select class="form-select" id="related-note-select" name="target_note" required>{% for candidate in available_notes %}<option value="{{ candidate.pk }}">{{ candidate.title }}</option>{% endfor %}</select></div><button class="btn btn-outline-primary" type="submit">Add link</button></form>{% endif %}
+                </section>
             </div>
         </div>
     </div>

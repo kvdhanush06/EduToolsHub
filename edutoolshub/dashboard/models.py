@@ -70,6 +70,35 @@ class Notes(models.Model):
         return self.title
 
 
+class NoteLink(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="note_links")
+    source = models.ForeignKey(Notes, on_delete=models.CASCADE, related_name="outgoing_links")
+    target = models.ForeignKey(Notes, on_delete=models.CASCADE, related_name="incoming_links")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["source", "target"], name="dashboard_note_link_unique"),
+            models.CheckConstraint(condition=~Q(source=F("target")), name="dashboard_note_link_not_self"),
+        ]
+        indexes = [models.Index(fields=["user", "source"], name="dashboard_note_link_src_idx")]
+
+    def clean(self):
+        super().clean()
+        if self.source_id == self.target_id:
+            raise ValidationError("A note cannot link to itself.")
+        if self.source_id and self.target_id and self.source.user_id != self.target.user_id:
+            raise ValidationError("Linked notes must have the same owner.")
+        if self.user_id and self.source_id and self.source.user_id != self.user_id:
+            raise ValidationError("The note link user must own the source note.")
+
+    def save(self, *args, **kwargs):
+        if self.source_id:
+            self.user_id = self.source.user_id
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+
 class HomeWork(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     subject = models.CharField(max_length=50)

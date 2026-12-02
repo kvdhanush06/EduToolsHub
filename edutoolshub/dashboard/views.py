@@ -25,7 +25,7 @@ from .forms import (ConversationLengthForm, ConversationMassForm, FlashcardForm,
                     HomeworkStepForm, NotesForm, StudyGoalForm, StudySessionForm,
                     OnboardingForm, ToDoForm, TodoDependencyForm, TodoSubtaskForm,
                     UserPreferencesForm, UserRegistrationForm)
-from .models import CalendarEvent, Flashcard, FlashcardReview, HomeWork, HomeworkStep, Notes, Notification, PracticeQuestion, PracticeQuiz, QuizAttempt, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
+from .models import CalendarEvent, Flashcard, FlashcardReview, HomeWork, HomeworkStep, NoteLink, Notes, Notification, PracticeQuestion, PracticeQuiz, QuizAttempt, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
 from .markdown_service import render_markdown
 from .calendar_recurrence import event_occurrences
 from .search_query import filter_all_tokens
@@ -35,7 +35,6 @@ from .services import (convert_length, convert_mass, lookup_dictionary,
 from .task_recurrence import next_due_datetime
 from .spaced_repetition import SCHEDULER_VERSION, next_schedule
 from .task_dependencies import create_task_dependency
-from .spaced_repetition import SCHEDULER_VERSION, next_schedule
 from .task_suggestions import next_task_for, task_suggestion_reason
 from .templatetags.resource_tags import external_url
 
@@ -207,7 +206,34 @@ class NotesDetailView(generic.DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["rendered_content"] = render_markdown(self.object.description)
+        links = NoteLink.objects.filter(user=self.request.user, source=self.object).select_related("target")
+        context["related_notes"] = links
+        context["available_notes"] = Notes.objects.filter(
+            user=self.request.user, is_archived=False
+        ).exclude(pk=self.object.pk).exclude(
+            pk__in=links.values_list("target_id", flat=True)
+        ).order_by("title", "pk")
         return context
+
+
+@login_required
+@require_POST
+def link_note(request, pk):
+    note = get_object_or_404(Notes, pk=pk, user=request.user)
+    raw_target = request.POST.get("target_note", "")
+    if not raw_target.isdecimal() or int(raw_target) <= 0:
+        return HttpResponseBadRequest("Choose a valid note.")
+    target = get_object_or_404(Notes, pk=int(raw_target), user=request.user)
+    if note.pk == target.pk:
+        return HttpResponseBadRequest("A note cannot link to itself.")
+    action = request.POST.get("action")
+    if action == "link":
+        NoteLink.objects.get_or_create(user=request.user, source=note, target=target)
+    elif action == "unlink":
+        NoteLink.objects.filter(user=request.user, source=note, target=target).delete()
+    else:
+        return HttpResponseBadRequest("Choose link or unlink.")
+    return redirect("notes-detail", pk=note.pk)
 
 
 @login_required
@@ -1178,7 +1204,7 @@ def notification_read(request, pk):
 def data_export(request):
     """Download a JSON archive containing only the signed-in user's records."""
     user = request.user
-    notes = Notes.objects.filter(user=user).order_by("pk")
+    notes = Notes.objects.filter(user=user).prefetch_related("outgoing_links__target").order_by("pk")
     homeworks = HomeWork.objects.filter(user=user).prefetch_related("steps").order_by("pk")
     todos = Todo.objects.filter(user=user).prefetch_related(
         "subtasks", "dependencies__prerequisite"
@@ -1216,6 +1242,7 @@ def data_export(request):
                 "tags": item.tags,
                 "is_pinned": item.is_pinned,
                 "is_archived": item.is_archived,
+                "linked_notes": [link.target.title for link in item.outgoing_links.all()],
                 "updated_at": item.updated_at.isoformat(),
             }
             for item in notes
