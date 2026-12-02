@@ -1,0 +1,15 @@
+{% extends 'dashboard/base.html' %}
+{% load crispy_forms_tags %}
+{% block title %}Study preferences - EduToolsHub{% endblock title %}
+{% block content %}
+<main class="container py-4" style="max-width: 44rem">
+    <a href="{% url 'profile' %}" class="btn btn-link px-0">Back to profile</a>
+    <h1 class="h2">Study preferences</h1>
+    <p class="text-muted">Set the timezone used for dates and choose how the workspace looks.</p>
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {{ form|crispy }}
+        <button class="btn btn-primary" type="submit">Save preferences</button>
+    </form>
+</main>
+{% endblock content %}

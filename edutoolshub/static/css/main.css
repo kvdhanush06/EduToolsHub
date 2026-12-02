@@ -1,17 +1,40 @@
 @import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=Rubik:wght@300;400;500;700&display=swap");
 
 :root{
-  --bg: #0f1724; /* deep navy */
-  --card: #ffffff;
-  --muted: #6b7280;
-  --accent: #0ea5a7; /* teal */
-  --glass: rgba(255,255,255,0.06);
-  --radius: 12px;
+  color-scheme: light;
+  --bg: #f1f4f7;
+  --surface: #ffffff;
+  --text: #17212b;
+  --muted: #586575;
+  --border: #d6dee6;
+  --accent: #087f82;
+  --radius: 8px;
+}
+
+html[data-theme="dark"]{
+  color-scheme: dark;
+  --bg: #121a22;
+  --surface: #1d2934;
+  --text: #e5edf3;
+  --muted: #b3c0cc;
+  --border: #42515f;
+  --accent: #63c7c4;
+}
+@media (prefers-color-scheme: dark){
+  html[data-theme="system"]{
+    color-scheme: dark;
+    --bg: #121a22;
+    --surface: #1d2934;
+    --text: #e5edf3;
+    --muted: #b3c0cc;
+    --border: #42515f;
+    --accent: #63c7c4;
+  }
 }
 
 *{box-sizing:border-box}
 html{height:100%;scroll-behavior:smooth}
-body{min-height:100%;font-family:Inter, Rubik, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial; background: #eef2ff; color:#0f1724; margin:0}
+body{min-height:100%;font-family:Inter, Rubik, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial; background:var(--bg); color:var(--text); margin:0}
 
 main{padding:2.5rem}
 
@@ -20,7 +43,7 @@ html, body {height:100%;}
 body{display:flex;flex-direction:column;min-height:100vh}
 main{flex:1}
 
-.navbar{background:rgba(255,255,255,0.95);box-shadow:0 6px 18px rgba(15,23,36,0.06);backdrop-filter: blur(4px);position:relative;z-index:1050}
+.navbar{background:var(--surface);box-shadow:0 2px 10px rgba(15,23,36,0.08);backdrop-filter: blur(4px);position:relative;z-index:1050}
 .navbar .nav-link{color:var(--muted);padding:.5rem .75rem}
 .navbar .nav-link.active{color:var(--accent);font-weight:600}
 
@@ -33,15 +56,14 @@ main{flex:1}
 /* Remove underlines globally */
 a, a:link, a:visited, a:hover, a:active {text-decoration: none !important}
 
-/* Remove focus outline/box shadows globally (visual only) */
-a:focus, a:active, button:focus, button:active, input:focus, textarea:focus, select:focus {outline: none !important; box-shadow: none !important}
-/* For accessibility later, consider using :focus-visible to show a subtle indicator instead of removing outlines */
+/* Keep a visible, high-contrast focus indicator for keyboard users. */
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px;box-shadow:none!important}
 
 /* Ensure dropdown menus sit above cards */
 .dropdown-menu{z-index:2000}
 
 /* Make cards stretch to equal heights in grid */
-.card{border:none;background:var(--card);border-radius:var(--radius);box-shadow:0 10px 30px rgba(2,6,23,0.08);overflow:hidden;display:flex;flex-direction:column}
+.card{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:var(--radius);box-shadow:0 2px 8px rgba(2,6,23,0.06);overflow:hidden;display:flex;flex-direction:column}
 .card.h-100{height:100%}
 .card .card-body{flex:1 1 auto}
 .card .card-footer{margin-top:auto}
@@ -51,7 +73,7 @@ a:focus, a:active, button:focus, button:active, input:focus, textarea:focus, sel
 .navbar-brand{font-weight:700;letter-spacing:0.2px}
 
 /* Cards */
-.card{border:none;background:var(--card);border-radius:var(--radius);box-shadow:0 10px 30px rgba(2,6,23,0.08);overflow:hidden}
+.card{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:var(--radius);box-shadow:0 2px 8px rgba(2,6,23,0.06);overflow:hidden}
 .card-header{background:linear-gradient(90deg,var(--accent),#38bdf8);color:white;border-bottom:none}
 .card-img-top{object-fit:cover;width:100%;height:200px}
 
@@ -66,7 +88,10 @@ a:hover{text-decoration:underline}
 .btn-outline-primary{color:var(--accent);border-color:rgba(14,165,167,0.25)}
 .btn-outline-primary:hover{background:var(--accent);color:#fff;border-color:var(--accent)}
 
-.content-section{padding:1.25rem;border-radius:10px;background:linear-gradient(180deg, #fff, #fbfdff)}
+.content-section{padding:1.25rem;border-radius:var(--radius);background:var(--surface);color:var(--text)}
+
+input,textarea,select,.list-group-item,.table{background-color:var(--surface);color:var(--text);border-color:var(--border)}
+.text-muted{color:var(--muted)!important}
 
 .account-img{width:120px;height:120px;border-radius:999px;object-fit:cover}
 .account-heading{font-size:1.8rem;font-weight:600}

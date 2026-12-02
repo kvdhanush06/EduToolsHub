@@ -9,7 +9,9 @@ Profile - EduToolsHub
     <div class="container">
         <div class="d-flex justify-content-end mb-3">
             <a class="btn btn-outline-secondary" href="{% url 'data-export' %}">Download my data</a>
+            <a class="btn btn-outline-secondary ms-2" href="{% url 'preferences' %}">Study preferences</a>
         </div>
+        <p class="text-muted small text-end">Theme: {{ preferences.get_theme_display }} · Timezone: {{ preferences.timezone }}</p>
         {% if not todos_done %}
         <h2>Due ToDos</h2>
         <div class="table-responsive">

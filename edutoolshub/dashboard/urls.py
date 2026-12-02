@@ -7,6 +7,7 @@ urlpatterns = [
     path("", views.home, name="home"),
     path("notes/", views.notes, name="notes"),
     path("data/export/", views.data_export, name="data-export"),
+    path("preferences/", views.update_preferences, name="preferences"),
     path("search/", views.global_search, name="global-search"),
     path("notes/<int:pk>/archive/", views.archive_note, name="archive-note"),
     path("notes/<int:pk>/pin/", views.pin_note, name="pin-note"),

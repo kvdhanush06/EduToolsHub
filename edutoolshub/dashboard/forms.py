@@ -2,13 +2,28 @@ from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 
-from .models import HomeWork, HomeworkStep, Notes, Todo, TodoSubtask
+from .models import HomeWork, HomeworkStep, Notes, Todo, TodoSubtask, UserPreferences
 
 
 class NotesForm(forms.ModelForm):
     class Meta:
         model = Notes
         fields = ["title", "description", "category", "tags"]
+
+
+class UserPreferencesForm(forms.ModelForm):
+    timezone = forms.ChoiceField(choices=[])
+
+    class Meta:
+        model = UserPreferences
+        fields = ["timezone", "theme"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from zoneinfo import available_timezones
+
+        zones = sorted(available_timezones())
+        self.fields["timezone"].choices = [(zone, zone) for zone in zones]
 
 
 class DateInput(forms.DateInput):

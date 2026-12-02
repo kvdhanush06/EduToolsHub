@@ -19,8 +19,8 @@ from .forms import (ConversationLengthForm, ConversationMassForm,
                     ConversionForm, DashboardForm, HomeWorkForm,
                     HomeworkStepForm, NotesForm,
                     ToDoForm, TodoDependencyForm, TodoSubtaskForm,
-                    UserRegistrationForm)
-from .models import HomeWork, HomeworkStep, Notes, Todo, TodoDependency, TodoSubtask
+                    UserPreferencesForm, UserRegistrationForm)
+from .models import HomeWork, HomeworkStep, Notes, Todo, TodoDependency, TodoSubtask, UserPreferences
 from .markdown_service import render_markdown
 from .search_query import filter_all_tokens
 from .services import (convert_length, convert_mass, lookup_dictionary,
@@ -803,14 +803,35 @@ def profile(request):
 
     homework_done = True if len(homeworks) == 0 else False
     todos_done = True if len(todos) == 0 else False
+    preferences, _created = UserPreferences.objects.get_or_create(user=request.user)
     context = {
         "homeworks": homeworks,
         "todos": todos,
         "homework_done": homework_done,
         "todos_done": todos_done,
+        "preferences_form": UserPreferencesForm(instance=preferences),
+        "preferences": preferences,
     }
 
     return render(request, "dashboard/profile.html", context)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def update_preferences(request):
+    preferences = UserPreferences.objects.filter(user=request.user).first()
+    if preferences is None:
+        preferences = UserPreferences(user=request.user)
+    if request.method == "POST":
+        form = UserPreferencesForm(request.POST, instance=preferences)
+        if form.is_valid():
+            saved = form.save()
+            request.session["django_timezone"] = saved.timezone
+            messages.success(request, "Preferences updated.")
+            return redirect("profile")
+    else:
+        form = UserPreferencesForm(instance=preferences)
+    return render(request, "dashboard/preferences.html", {"form": form})
 
 
 @login_required

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 {% load static %}
 
-<html lang="en">
+<html lang="en" data-theme="{% if user.is_authenticated and user.preferences.theme != 'system' %}{{ user.preferences.theme }}{% else %}system{% endif %}">
 
 <head>
   <meta charset="UTF-8" />

@@ -1,4 +1,5 @@
 from django.conf import settings
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
 DEFAULT_PERMISSIONS_POLICY = "geolocation=(), microphone=(), camera=(), payment=(), usb=()"
@@ -27,3 +28,26 @@ class PrivateResponseHeadersMiddleware:
             getattr(settings, "SECURE_REFERRER_POLICY", "same-origin"),
         )
         return response
+
+
+class UserTimezoneMiddleware:
+    """Activate only a validated timezone saved for the authenticated user."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        from django.utils import timezone
+
+        timezone.deactivate()
+        if getattr(getattr(request, "user", None), "is_authenticated", False):
+            zone_name = request.session.get("django_timezone")
+            if not zone_name:
+                preferences = getattr(request.user, "preferences", None)
+                zone_name = getattr(preferences, "timezone", None)
+            if zone_name:
+                try:
+                    timezone.activate(ZoneInfo(zone_name))
+                except (ZoneInfoNotFoundError, ValueError, TypeError):
+                    timezone.deactivate()
+        return self.get_response(request)

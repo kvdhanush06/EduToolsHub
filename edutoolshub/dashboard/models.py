@@ -203,3 +203,21 @@ class HomeworkStep(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class UserPreferences(models.Model):
+    THEME_CHOICES = [
+        ("system", "System"),
+        ("light", "Light"),
+        ("dark", "Dark"),
+    ]
+
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name="preferences"
+    )
+    timezone = models.CharField(max_length=64, default="UTC")
+    theme = models.CharField(max_length=10, choices=THEME_CHOICES, default="system")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Preferences for {self.user.get_username()}"
