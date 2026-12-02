@@ -1,0 +1,49 @@
+{% extends 'dashboard/base.html' %}
+
+{% block title %}Task calendar - EduToolsHub{% endblock title %}
+
+{% block content %}
+<main class="container py-4">
+    <a href="{% url 'todo' %}" class="btn btn-link px-0">Back to tasks</a>
+    <h1 class="h2">Task calendar</h1>
+    <nav class="d-flex align-items-center justify-content-between mb-3" aria-label="Calendar month navigation">
+        <a class="btn btn-outline-secondary" href="?month={{ previous_month }}" aria-label="Previous month">Previous</a>
+        <h2 class="h4 mb-0" aria-live="polite">{{ month_title }}</h2>
+        <a class="btn btn-outline-secondary" href="?month={{ next_month }}" aria-label="Next month">Next</a>
+    </nav>
+    <div class="table-responsive">
+        <table class="table table-bordered align-top">
+            <caption class="visually-hidden">Tasks with due dates in {{ month_title }}</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Monday</th><th scope="col">Tuesday</th>
+                    <th scope="col">Wednesday</th><th scope="col">Thursday</th>
+                    <th scope="col">Friday</th><th scope="col">Saturday</th>
+                    <th scope="col">Sunday</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for week in weeks %}
+                <tr>
+                    {% for day in week %}
+                    <td class="{% if not day.in_month %}text-muted bg-light{% endif %}" aria-label="{{ day.date|date:'l, F j' }}">
+                        <h3 class="h6">{{ day.date|date:"j" }}</h3>
+                        {% if day.tasks %}
+                        <ul class="list-unstyled mb-0">
+                            {% for task in day.tasks %}
+                            <li class="mb-2">
+                                <a href="{% url 'edit-todo' task.pk %}">{{ task.title }}</a>
+                                <small class="d-block">{{ task.get_priority_display }}{% if task.is_finished %} · Complete{% endif %}</small>
+                            </li>
+                            {% endfor %}
+                        </ul>
+                        {% else %}<span class="visually-hidden">No tasks due</span>{% endif %}
+                    </td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</main>
+{% endblock content %}

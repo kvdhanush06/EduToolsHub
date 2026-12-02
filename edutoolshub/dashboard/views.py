@@ -1,3 +1,6 @@
+import calendar as month_calendar
+from datetime import date, datetime, time, timedelta
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
@@ -7,6 +10,7 @@ from django.core.paginator import Paginator
 from django.http import HttpResponseBadRequest
 from django.utils.decorators import method_decorator
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views import generic
 from django.views.decorators.http import require_http_methods, require_POST
 
@@ -266,6 +270,61 @@ def todo(request):
         ),
     }
     return render(request, "dashboard/todo.html", context)
+
+
+@login_required
+def todo_calendar(request):
+    raw_month = request.GET.get("month", "")
+    try:
+        first_day = date.fromisoformat(f"{raw_month}-01")
+        if (
+            first_day.strftime("%Y-%m") != raw_month
+            or first_day.year < 1900
+            or first_day.year > 9998
+        ):
+            raise ValueError
+    except (TypeError, ValueError):
+        today = timezone.localdate()
+        first_day = today.replace(day=1)
+
+    if first_day.month == 12:
+        next_month = date(first_day.year + 1, 1, 1)
+    else:
+        next_month = date(first_day.year, first_day.month + 1, 1)
+    start = timezone.make_aware(datetime.combine(first_day, time.min))
+    end = timezone.make_aware(datetime.combine(next_month, time.min))
+    task_by_day = {}
+    due_tasks = Todo.objects.filter(
+        user=request.user,
+        is_archived=False,
+        due__gte=start,
+        due__lt=end,
+    ).order_by("due", "-priority", "pk")
+    for task in due_tasks:
+        local_date = timezone.localtime(task.due).date()
+        task_by_day.setdefault(local_date, []).append(task)
+
+    weeks = [
+        [
+            {
+                "date": day,
+                "in_month": day.month == first_day.month,
+                "tasks": task_by_day.get(day, []),
+            }
+            for day in week
+        ]
+        for week in month_calendar.Calendar(firstweekday=0).monthdatescalendar(
+            first_day.year, first_day.month
+        )
+    ]
+    previous_month = first_day - timedelta(days=1)
+    context = {
+        "month_title": first_day.strftime("%B %Y"),
+        "weeks": weeks,
+        "previous_month": previous_month.strftime("%Y-%m"),
+        "next_month": next_month.strftime("%Y-%m"),
+    }
+    return render(request, "dashboard/todo_calendar.html", context)
 
 
 @login_required

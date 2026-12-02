@@ -9,6 +9,7 @@ ToDo - EduToolsHub
     <nav class="nav nav-pills mb-3" aria-label="Task lists">
         <a class="nav-link{% if not show_archived %} active{% endif %}" href="{% url 'todo' %}">Active tasks</a>
         <a class="nav-link{% if show_archived %} active{% endif %}" href="{% url 'todo' %}?archived=1">Archived tasks</a>
+        <a class="nav-link" href="{% url 'todo-calendar' %}">Calendar</a>
     </nav>
     <form method="get" class="mb-3" role="search">
         {% if show_archived %}<input type="hidden" name="archived" value="1">{% endif %}
