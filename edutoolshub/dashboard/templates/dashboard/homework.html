@@ -16,11 +16,22 @@ Homework - EduToolsHub
         </div>
     </form>
     {% if not homework_done %}
+        <form id="bulk-homework-form" method="post" action="{% url 'bulk-homework' %}" class="border rounded p-3 mb-3">
+            {% csrf_token %}
+            <label class="form-label" for="bulk-homework-action">Selected assignments</label>
+            <select class="form-select mb-2" id="bulk-homework-action" name="action">
+                {% if archived %}<option value="restore">Restore</option>{% else %}<option value="archive">Archive</option>{% endif %}
+                <option value="complete">Mark complete</option><option value="reopen">Reopen</option>
+            </select>
+            <label class="form-check-label mb-2"><input class="form-check-input" type="checkbox" name="confirm" value="yes" required> I confirm this bulk change.</label>
+            <button class="btn btn-outline-secondary d-block" type="submit">Apply to selected</button>
+        </form>
         <div class="table-responsive">
             <table class="table table-striped table-hover">
         <thead>
             <tr>
                 <th scope="col">#</th>
+                <th scope="col"><span class="visually-hidden">Select</span></th>
                 <th scope="col">Subject</th>
                 <th scope="col">Title</th>
                 <th scope="col">Description</th>
@@ -36,6 +47,7 @@ Homework - EduToolsHub
             {% for homework in homeworks %}
             <tr>
                 <th scope="row">{{ forloop.counter }}</th>
+                <td><input class="form-check-input" type="checkbox" form="bulk-homework-form" name="homework_ids" value="{{ homework.pk }}" aria-label="Select {{ homework.title }}"></td>
                 <td>{{ homework.subject }}</td>
                 <td>{{ homework.title }}</td>
                 <td>{{ homework.description }}</td>

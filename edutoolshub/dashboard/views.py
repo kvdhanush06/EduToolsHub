@@ -322,6 +322,31 @@ def archive_homework(request, pk):
 
 @login_required
 @require_POST
+def bulk_homework(request):
+    action = request.POST.get("action")
+    raw_ids = request.POST.getlist("homework_ids")
+    allowed = {"archive", "restore", "complete", "reopen"}
+    if action not in allowed:
+        return HttpResponseBadRequest("Choose a supported homework action.")
+    if request.POST.get("confirm") != "yes":
+        return HttpResponseBadRequest("Confirm the bulk action before submitting.")
+    if not raw_ids or len(raw_ids) > 100:
+        return HttpResponseBadRequest("Select between 1 and 100 assignments.")
+    if any(not value.isdecimal() or int(value) <= 0 for value in raw_ids):
+        return HttpResponseBadRequest("Assignment identifiers must be positive integers.")
+    ids = {int(value) for value in raw_ids}
+    owned = HomeWork.objects.filter(user=request.user, pk__in=ids)
+    with transaction.atomic():
+        if action in {"archive", "restore"}:
+            owned.update(is_archived=(action == "archive"))
+        else:
+            owned.update(is_finished=(action == "complete"))
+    messages.success(request, "Selected assignments updated.")
+    return redirect("homework")
+
+
+@login_required
+@require_POST
 def delete_homework(request, pk=None):
     hw = get_object_or_404(HomeWork, id=pk, user=request.user)
     hw.delete()
