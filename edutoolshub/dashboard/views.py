@@ -12,6 +12,7 @@ from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
 from django.db.models import Count, F, Max, Q
 from django.db.models.functions import Lower
+from django.db.models.functions import TruncDate
 from django.core.paginator import Paginator
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.utils.decorators import method_decorator
@@ -1747,6 +1748,35 @@ def study_mode(request):
     while streak_end in study_days:
         current_streak += 1
         streak_end -= timedelta(days=1)
+    activity_start = today - timedelta(days=6)
+    activity = {
+        activity_day: {"study_minutes": 0, "flashcard_reviews": 0, "quiz_attempts": 0}
+        for activity_day in (activity_start + timedelta(days=offset) for offset in range(7))
+    }
+    activity_sessions = StudySession.objects.filter(
+        user=request.user, ended_at__isnull=False,
+        started_at__date__gte=activity_start, started_at__date__lte=today,
+    ).only("started_at", "ended_at", "paused_seconds").iterator()
+    for session in activity_sessions:
+        activity_day = timezone.localtime(session.started_at).date()
+        if activity_day in activity:
+            activity[activity_day]["study_minutes"] += session.duration_seconds // 60
+    review_totals = FlashcardReview.objects.filter(
+        card__user=request.user,
+        reviewed_at__date__gte=activity_start, reviewed_at__date__lte=today,
+    ).annotate(activity_day=TruncDate("reviewed_at")).values("activity_day").annotate(total=Count("pk"))
+    for row in review_totals:
+        activity[row["activity_day"]]["flashcard_reviews"] = row["total"]
+    attempt_totals = QuizAttempt.objects.filter(
+        user=request.user,
+        submitted_at__date__gte=activity_start, submitted_at__date__lte=today,
+    ).annotate(activity_day=TruncDate("submitted_at")).values("activity_day").annotate(total=Count("pk"))
+    for row in attempt_totals:
+        activity[row["activity_day"]]["quiz_attempts"] = row["total"]
+    study_activity = [
+        {"date": activity_day, **counts}
+        for activity_day, counts in activity.items()
+    ]
     return render(request, "dashboard/study_mode.html", {
         "active_session": active_session,
         "sessions": sessions[:20],
@@ -1757,6 +1787,7 @@ def study_mode(request):
         "daily_goal_met": daily_seconds >= goal.daily_minutes * 60,
         "weekly_goal_met": week_seconds >= goal.weekly_minutes * 60,
         "current_streak": current_streak,
+        "study_activity": study_activity,
         "form": StudySessionForm(user=request.user),
     })
 
