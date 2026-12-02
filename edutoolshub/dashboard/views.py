@@ -98,6 +98,9 @@ def home(request):
                 user=request.user, last_accessed_at__isnull=False
             ).order_by("-last_accessed_at", "-pk")[:5],
             "weekly_study_minutes": study_seconds // 60,
+            "active_study_session": StudySession.objects.filter(
+                user=request.user, is_active=True
+            ).first(),
             "important_deadlines": homework_queryset.filter(is_finished=False)
                 .order_by("due", "-priority", "pk")[:5],
             "completion_stats": {
