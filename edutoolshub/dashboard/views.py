@@ -372,6 +372,8 @@ def todo(request):
         if form.is_valid():
             todo = form.save(commit=False)
             todo.user = request.user
+            last_position = Todo.objects.filter(user=request.user).aggregate(last=Max("position"))["last"]
+            todo.position = (last_position if last_position is not None else -10) + 10
             todo.save()
             messages.success(request, "Todo added successfully")
             return redirect("todo")
@@ -401,11 +403,12 @@ def todo(request):
     if priority:
         queryset = queryset.filter(priority=int(priority))
 
-    sort = request.GET.get("sort", "created")
-    if sort not in {"created", "due", "priority", "title"}:
-        sort = "created"
+    sort = request.GET.get("sort", "custom")
+    if sort not in {"created", "custom", "due", "priority", "title"}:
+        sort = "custom"
     ordering = {
         "created": ("pk",),
+        "custom": ("position", "pk"),
         "due": (F("due").asc(nulls_last=True), "pk"),
         "priority": ("-priority", F("due").asc(nulls_last=True), "pk"),
         "title": (Lower("title"), "pk"),
@@ -597,6 +600,7 @@ def update_todo(request, pk=None):
         todo.status = "done" if is_finished else "todo"
         todo.save(update_fields=["is_finished", "status"])
         if is_finished and todo.recurrence != "none":
+            last_position = Todo.objects.filter(user=request.user).aggregate(last=Max("position"))["last"]
             Todo.objects.get_or_create(
                 recurrence_source=todo,
                 defaults={
@@ -609,6 +613,7 @@ def update_todo(request, pk=None):
                     "recurrence": todo.recurrence,
                     "priority": todo.priority,
                     "estimated_minutes": todo.estimated_minutes,
+                    "position": (last_position if last_position is not None else -10) + 10,
                 },
             )
     return redirect("todo")
@@ -645,6 +650,29 @@ def archive_todo(request, pk):
         request,
         "Task archived." if todo_item.is_archived else "Task restored.",
     )
+    return redirect("todo")
+
+
+@login_required
+@require_POST
+def move_todo(request, pk):
+    direction = request.POST.get("direction")
+    if direction not in {"up", "down"}:
+        return HttpResponseBadRequest("direction must be up or down.")
+    with transaction.atomic():
+        task = get_object_or_404(Todo.objects.select_for_update(), pk=pk, user=request.user)
+        siblings = list(Todo.objects.select_for_update().filter(
+            user=request.user, is_archived=task.is_archived
+        ).order_by("position", "pk"))
+        for index, item in enumerate(siblings):
+            item.position = index * 10
+        index = next(index for index, item in enumerate(siblings) if item.pk == task.pk)
+        neighbor_index = index - 1 if direction == "up" else index + 1
+        if 0 <= neighbor_index < len(siblings):
+            siblings[index].position, siblings[neighbor_index].position = (
+                siblings[neighbor_index].position, siblings[index].position
+            )
+        Todo.objects.bulk_update(siblings, ["position"])
     return redirect("todo")
 
 

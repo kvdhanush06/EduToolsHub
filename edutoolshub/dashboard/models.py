@@ -115,6 +115,7 @@ class Todo(models.Model):
     )
     priority = models.PositiveSmallIntegerField(choices=PRIORITY_CHOICES, default=2)
     estimated_minutes = models.PositiveIntegerField(default=15)
+    position = models.PositiveIntegerField(default=0)
     status = models.CharField(max_length=16, choices=STATUS_CHOICES, default="todo")
     is_finished = models.BooleanField(default=False)
     is_archived = models.BooleanField(default=False)
@@ -129,6 +130,7 @@ class Todo(models.Model):
             models.Index(
                 fields=["user", "category"], name="dashboard_todo_category_idx"
             ),
+            models.Index(fields=["user", "is_archived", "position"], name="dashboard_todo_position_idx"),
         ]
         constraints = [
             models.CheckConstraint(
