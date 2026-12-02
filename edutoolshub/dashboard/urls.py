@@ -10,6 +10,7 @@ urlpatterns = [
     path("preferences/", views.update_preferences, name="preferences"),
     path("account/delete/", views.account_delete, name="account-delete"),
     path("study/", views.study_mode, name="study-mode"),
+    path("study/goal/", views.study_goal_update, name="study-goal"),
     path("study/start/", views.study_start, name="study-start"),
     path("study/<int:pk>/finish/", views.study_finish, name="study-finish"),
     path("study/<int:pk>/pause/", views.study_pause, name="study-pause"),

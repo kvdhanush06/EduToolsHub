@@ -329,3 +329,21 @@ class CalendarEvent(models.Model):
         super().clean()
         if self.starts_at and self.ends_at and self.ends_at <= self.starts_at:
             raise ValidationError({"ends_at": "The event end must be after its start."})
+
+
+class StudyGoal(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="study_goal")
+    daily_minutes = models.PositiveSmallIntegerField(default=60)
+    weekly_minutes = models.PositiveSmallIntegerField(default=300)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def clean(self):
+        super().clean()
+        if not 1 <= self.daily_minutes <= 1440:
+            raise ValidationError({"daily_minutes": "Daily goal must be between 1 and 1440 minutes."})
+        if not 1 <= self.weekly_minutes <= 10080:
+            raise ValidationError({"weekly_minutes": "Weekly goal must be between 1 and 10080 minutes."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)

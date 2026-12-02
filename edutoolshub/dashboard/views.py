@@ -20,10 +20,10 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from .forms import (ConversationLengthForm, ConversationMassForm,
                     AccountDeletionForm, CalendarEventForm, ConversionForm, DashboardForm, HomeWorkForm,
-                    HomeworkStepForm, NotesForm, StudySessionForm,
+                    HomeworkStepForm, NotesForm, StudyGoalForm, StudySessionForm,
                     ToDoForm, TodoDependencyForm, TodoSubtaskForm,
                     UserPreferencesForm, UserRegistrationForm)
-from .models import CalendarEvent, HomeWork, HomeworkStep, Notes, SavedResource, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
+from .models import CalendarEvent, HomeWork, HomeworkStep, Notes, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
 from .markdown_service import render_markdown
 from .search_query import filter_all_tokens
 from .services import (convert_length, convert_mass, lookup_dictionary,
@@ -1070,6 +1070,14 @@ def data_export(request):
             }
             for item in CalendarEvent.objects.filter(user=user).order_by("pk")
         ],
+        "study_goal": (
+            {
+                "daily_minutes": user.study_goal.daily_minutes,
+                "weekly_minutes": user.study_goal.weekly_minutes,
+            }
+            if StudyGoal.objects.filter(user=user).exists()
+            else None
+        ),
     }
     response = HttpResponse(
         json.dumps(payload, ensure_ascii=False, indent=2),
@@ -1092,13 +1100,43 @@ def study_mode(request):
     week_seconds = sum(
         item.duration_seconds for item in sessions.filter(started_at__date__gte=week_start)
     )
+    daily_seconds = today_seconds
+    goal, _created = StudyGoal.objects.get_or_create(user=request.user)
+    study_days = {
+        timezone.localtime(started).date()
+        for started in sessions.filter(ended_at__isnull=False)
+        .order_by("-started_at").values_list("started_at", flat=True)[:366]
+    }
+    streak_end = today if today in study_days else today - timedelta(days=1)
+    current_streak = 0
+    while streak_end in study_days:
+        current_streak += 1
+        streak_end -= timedelta(days=1)
     return render(request, "dashboard/study_mode.html", {
         "active_session": active_session,
         "sessions": sessions[:20],
         "today_minutes": today_seconds // 60,
         "week_minutes": week_seconds // 60,
+        "goal": goal,
+        "goal_form": StudyGoalForm(instance=goal),
+        "daily_goal_met": daily_seconds >= goal.daily_minutes * 60,
+        "weekly_goal_met": week_seconds >= goal.weekly_minutes * 60,
+        "current_streak": current_streak,
         "form": StudySessionForm(user=request.user),
     })
+
+
+@login_required
+@require_POST
+def study_goal_update(request):
+    goal, _created = StudyGoal.objects.get_or_create(user=request.user)
+    form = StudyGoalForm(request.POST, instance=goal)
+    if form.is_valid():
+        form.save()
+        messages.success(request, "Study goals updated.")
+        return redirect("study-mode")
+    messages.error(request, "Please enter valid study goals.")
+    return redirect("study-mode")
 
 
 @login_required

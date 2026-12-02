@@ -9,6 +9,20 @@
         <div class="col-sm-6"><div class="card"><div class="card-body"><p class="text-muted mb-1">Today</p><p class="h3 mb-0">{{ today_minutes }} minutes</p></div></div></div>
         <div class="col-sm-6"><div class="card"><div class="card-body"><p class="text-muted mb-1">This week</p><p class="h3 mb-0">{{ week_minutes }} minutes</p></div></div></div>
     </div>
+    <section class="card mb-4" aria-labelledby="study-goals-title"><div class="card-body">
+        <div class="d-flex flex-wrap justify-content-between gap-3"><div><h2 class="h4" id="study-goals-title">Study goals</h2>
+            <p>Current streak: <strong>{{ current_streak }} day{{ current_streak|pluralize }}</strong></p>
+            <p class="mb-1">Daily goal: {{ today_minutes }} / {{ goal.daily_minutes }} minutes{% if daily_goal_met %} · Goal reached{% endif %}</p>
+            <div class="progress mb-3" role="progressbar" aria-label="Daily study goal" aria-valuenow="{{ today_minutes }}" aria-valuemin="0" aria-valuemax="{{ goal.daily_minutes }}"><div class="progress-bar" style="width: {% widthratio today_minutes goal.daily_minutes 100 %}%"></div></div>
+            <p class="mb-1">Weekly goal: {{ week_minutes }} / {{ goal.weekly_minutes }} minutes{% if weekly_goal_met %} · Goal reached{% endif %}</p>
+            <div class="progress" role="progressbar" aria-label="Weekly study goal" aria-valuenow="{{ week_minutes }}" aria-valuemin="0" aria-valuemax="{{ goal.weekly_minutes }}"><div class="progress-bar" style="width: {% widthratio week_minutes goal.weekly_minutes 100 %}%"></div></div>
+        </div>
+        <form method="post" action="{% url 'study-goal' %}" class="row g-2 align-items-end">{% csrf_token %}
+            <div class="col-12">{{ goal_form.daily_minutes.label_tag }}{{ goal_form.daily_minutes }}</div>
+            <div class="col-12">{{ goal_form.weekly_minutes.label_tag }}{{ goal_form.weekly_minutes }}</div>
+            <div class="col-12"><button class="btn btn-sm btn-outline-primary" type="submit">Save goals</button></div>
+        </form></div>
+    </div></section>
     {% if active_session %}
     <section class="card mb-4" aria-labelledby="active-study-title">
         <div class="card-body">

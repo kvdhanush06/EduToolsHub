@@ -2,7 +2,7 @@ from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 
-from .models import CalendarEvent, HomeWork, HomeworkStep, Notes, StudySession, Todo, TodoSubtask, UserPreferences
+from .models import CalendarEvent, HomeWork, HomeworkStep, Notes, StudyGoal, StudySession, Todo, TodoSubtask, UserPreferences
 
 
 class NotesForm(forms.ModelForm):
@@ -38,6 +38,12 @@ class StudySessionForm(forms.ModelForm):
         self.fields["task"].queryset = Todo.objects.filter(
             user=user, is_archived=False, is_finished=False
         ).order_by("title", "pk")
+
+
+class StudyGoalForm(forms.ModelForm):
+    class Meta:
+        model = StudyGoal
+        fields = ["daily_minutes", "weekly_minutes"]
 
 
 class CalendarEventForm(forms.ModelForm):
