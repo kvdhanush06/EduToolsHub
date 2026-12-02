@@ -1673,7 +1673,7 @@ def study_pause(request, pk):
 @login_required
 def global_search(request):
     query = request.GET.get("q", "").strip()
-    results = {"tasks": [], "homework": [], "notes": []}
+    results = {"tasks": [], "homework": [], "notes": [], "resources": [], "events": []}
     error = ""
     if len(query) > 200:
         error = "Search terms must be 200 characters or fewer."
@@ -1691,6 +1691,14 @@ def global_search(request):
                 Notes.objects.filter(user=request.user, is_archived=False), query,
                 ("title", "description", "category", "tags"),
             ).order_by("-is_pinned", "-updated_at", "-pk")[:10]),
+            "resources": list(filter_all_tokens(
+                SavedResource.objects.filter(user=request.user), query,
+                ("title", "description", "collection", "provider", "url"),
+            ).order_by("-created_at", "-pk")[:10]),
+            "events": list(filter_all_tokens(
+                CalendarEvent.objects.filter(user=request.user), query,
+                ("title", "description", "category"),
+            ).order_by("starts_at", "pk")[:10]),
         }
     return render(request, "dashboard/global_search.html", {
         "query": query, "results": results, "search_error": error,

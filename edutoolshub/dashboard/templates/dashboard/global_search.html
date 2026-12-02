@@ -4,7 +4,7 @@
 <main class="container py-4">
     <h1 class="h2">Search your workspace</h1>
     <form method="get" action="{% url 'global-search' %}" role="search" class="mb-4">
-        <label for="global-search-query" class="form-label">Search tasks, homework, and notes</label>
+        <label for="global-search-query" class="form-label">Search tasks, homework, notes, saved resources, and calendar events</label>
         <div class="input-group">
             <input id="global-search-query" class="form-control" type="search" name="q" maxlength="200" value="{{ query }}" autofocus>
             <button class="btn btn-primary" type="submit">Search</button>
@@ -21,7 +21,9 @@
                 <li class="list-group-item">
                     {% if kind == "tasks" %}<a href="{% url 'edit-todo' item.pk %}">{{ item.title }}</a>
                     {% elif kind == "homework" %}<a href="{% url 'edit-homework' item.pk %}">{{ item.title }}</a> <span class="text-muted">· {{ item.subject }}</span>
-                    {% else %}<a href="{% url 'notes-detail' item.pk %}">{{ item.title }}</a>{% endif %}
+                    {% elif kind == "notes" %}<a href="{% url 'notes-detail' item.pk %}">{{ item.title }}</a>
+                    {% elif kind == "resources" %}{% load resource_tags %}{% with safe_url=item.url|external_url %}{% if safe_url %}<a href="{{ safe_url }}" target="_blank" rel="noopener">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}{% endwith %}{% if item.collection %} <span class="text-muted">· {{ item.collection }}</span>{% endif %}
+                    {% elif kind == "events" %}<a href="{% url 'calendar-event-edit' item.pk %}">{{ item.title }}</a> <span class="text-muted">· {{ item.starts_at }}</span>{% endif %}
                 </li>
                 {% endfor %}
             </ul>
