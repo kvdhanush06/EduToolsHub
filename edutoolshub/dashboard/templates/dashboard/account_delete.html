@@ -1,0 +1,14 @@
+{% extends 'dashboard/base.html' %}
+{% load crispy_forms_tags %}
+{% block title %}Delete account - EduToolsHub{% endblock title %}
+{% block content %}
+<main class="container py-4" style="max-width: 42rem">
+    <a class="btn btn-link px-0" href="{% url 'profile' %}">Back to profile</a>
+    <h1 class="h2">Delete your account</h1>
+    <p>This permanently deletes your account and its notes, tasks, homework, calendar events, saved resources, preferences, and study history. This action cannot be undone.</p>
+    <form method="post" novalidate>
+        {% csrf_token %}{{ form|crispy }}
+        <button class="btn btn-danger" type="submit">Permanently delete my account</button>
+    </form>
+</main>
+{% endblock content %}

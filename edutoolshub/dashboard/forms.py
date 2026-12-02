@@ -71,6 +71,11 @@ class CalendarEventForm(forms.ModelForm):
         return cleaned
 
 
+class AccountDeletionForm(forms.Form):
+    password = forms.CharField(widget=forms.PasswordInput, label="Current password")
+    confirm = forms.BooleanField(label="I understand this permanently deletes my account and data")
+
+
 class DateInput(forms.DateInput):
     input_type = "date"
 

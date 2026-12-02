@@ -8,6 +8,7 @@ urlpatterns = [
     path("notes/", views.notes, name="notes"),
     path("data/export/", views.data_export, name="data-export"),
     path("preferences/", views.update_preferences, name="preferences"),
+    path("account/delete/", views.account_delete, name="account-delete"),
     path("study/", views.study_mode, name="study-mode"),
     path("study/start/", views.study_start, name="study-start"),
     path("study/<int:pk>/finish/", views.study_finish, name="study-finish"),

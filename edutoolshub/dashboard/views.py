@@ -4,6 +4,7 @@ import json
 from urllib.parse import urlsplit
 
 from django.contrib import messages
+from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
 from django.db.models import Count, F, Max, Q
@@ -18,7 +19,7 @@ from django.views import generic
 from django.views.decorators.http import require_http_methods, require_POST
 
 from .forms import (ConversationLengthForm, ConversationMassForm,
-                    CalendarEventForm, ConversionForm, DashboardForm, HomeWorkForm,
+                    AccountDeletionForm, CalendarEventForm, ConversionForm, DashboardForm, HomeWorkForm,
                     HomeworkStepForm, NotesForm, StudySessionForm,
                     ToDoForm, TodoDependencyForm, TodoSubtaskForm,
                     UserPreferencesForm, UserRegistrationForm)
@@ -950,6 +951,25 @@ def update_preferences(request):
     else:
         form = UserPreferencesForm(instance=preferences)
     return render(request, "dashboard/preferences.html", {"form": form})
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def account_delete(request):
+    if request.method == "POST":
+        form = AccountDeletionForm(request.POST)
+        if form.is_valid():
+            if not request.user.check_password(form.cleaned_data["password"]):
+                form.add_error("password", "The password is incorrect.")
+            else:
+                with transaction.atomic():
+                    request.user.delete()
+                logout(request)
+                messages.success(request, "Your account and associated data were deleted.")
+                return redirect("home")
+    else:
+        form = AccountDeletionForm()
+    return render(request, "dashboard/account_delete.html", {"form": form})
 
 
 @login_required
