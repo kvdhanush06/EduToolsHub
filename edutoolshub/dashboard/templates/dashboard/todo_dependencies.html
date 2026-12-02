@@ -1,0 +1,37 @@
+{% extends 'dashboard/base.html' %}
+{% load crispy_forms_tags %}
+
+{% block title %}Prerequisites for {{ todo.title }} - EduToolsHub{% endblock title %}
+
+{% block content %}
+<main class="container py-4">
+    <a href="{% url 'todo' %}" class="btn btn-link px-0">Back to tasks</a>
+    <h1 class="h2">Prerequisites for {{ todo.title }}</h1>
+    <p>Complete these tasks before marking this task as done.</p>
+
+    {% if dependencies %}
+    <ul class="list-group mb-4" aria-label="Task prerequisites">
+        {% for dependency in dependencies %}
+        <li class="list-group-item d-flex justify-content-between align-items-center gap-3">
+            <span>{{ dependency.prerequisite.title }}{% if dependency.prerequisite.is_finished %} <span class="badge text-bg-success">Complete</span>{% else %} <span class="badge text-bg-warning">Open</span>{% endif %}</span>
+            <form method="post" action="{% url 'delete-todo-dependency' dependency.pk %}">
+                {% csrf_token %}
+                <button class="btn btn-sm btn-outline-secondary" type="submit" aria-label="Remove prerequisite {{ dependency.prerequisite.title }}">Remove</button>
+            </form>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="text-muted">This task has no prerequisites.</p>
+    {% endif %}
+
+    <form method="post" novalidate>
+        {% csrf_token %}
+        <fieldset>
+            <legend class="h5">Add a prerequisite</legend>
+            {{ form|crispy }}
+        </fieldset>
+        <button class="btn btn-primary" type="submit">Save prerequisite</button>
+    </form>
+</main>
+{% endblock content %}

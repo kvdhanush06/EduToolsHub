@@ -93,6 +93,18 @@ class TodoSubtaskForm(forms.ModelForm):
         widgets = {"title": forms.TextInput(attrs={"autocomplete": "off"})}
 
 
+class TodoDependencyForm(forms.Form):
+    prerequisite = forms.ModelChoiceField(
+        queryset=Todo.objects.none(), label="This task depends on"
+    )
+
+    def __init__(self, *args, user, task, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["prerequisite"].queryset = Todo.objects.filter(
+            user=user, is_archived=False
+        ).exclude(pk=task.pk).order_by("title", "pk")
+
+
 class ConversionForm(forms.Form):
     CHOICES = [("length", "Length"), ("mass", "Mass")]
     measurement = forms.ChoiceField(choices=CHOICES, widget=forms.RadioSelect)

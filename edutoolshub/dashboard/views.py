@@ -12,14 +12,16 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from .forms import (ConversationLengthForm, ConversationMassForm,
                     ConversionForm, DashboardForm, HomeWorkForm, NotesForm,
-                    ToDoForm, TodoSubtaskForm, UserRegistrationForm)
-from .models import HomeWork, Notes, Todo, TodoSubtask
+                    ToDoForm, TodoDependencyForm, TodoSubtaskForm,
+                    UserRegistrationForm)
+from .models import HomeWork, Notes, Todo, TodoDependency, TodoSubtask
 from .markdown_service import render_markdown
 from .search_query import filter_all_tokens
 from .services import (convert_length, convert_mass, lookup_dictionary,
                        lookup_wikipedia, search_all_resources, search_books,
                        search_youtube)
 from .task_recurrence import next_due_datetime
+from .task_dependencies import create_task_dependency
 
 
 LIST_PAGE_SIZE = 20
@@ -214,7 +216,7 @@ def todo(request):
     show_archived = request.GET.get("archived") == "1"
     queryset = Todo.objects.filter(
         user=request.user, is_archived=show_archived
-    ).prefetch_related("subtasks").order_by("pk")
+    ).prefetch_related("subtasks", "dependencies").order_by("pk")
     status = request.GET.get("status", "all")
     if status not in {"all", "open", "completed", "overdue"}:
         status = "all"
@@ -273,6 +275,11 @@ def update_todo(request, pk=None):
         is_finished = _requested_completion_state(request, todo)
         if is_finished is None:
             return HttpResponseBadRequest("is_finished must be 0 or 1.")
+        if is_finished and todo.dependencies.filter(
+            prerequisite__is_finished=False
+        ).exists():
+            messages.error(request, "Complete this task's prerequisites first.")
+            return redirect("todo")
         todo.is_finished = is_finished
         todo.save(update_fields=["is_finished"])
         if is_finished and todo.recurrence != "none":
@@ -359,6 +366,47 @@ def todo_subtasks(request, pk):
         "subtasks": todo_item.subtasks.all(),
         "form": form,
     })
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def todo_dependencies(request, pk):
+    todo_item = get_object_or_404(Todo, pk=pk, user=request.user)
+    if request.method == "POST":
+        form = TodoDependencyForm(
+            request.POST, user=request.user, task=todo_item
+        )
+        if form.is_valid():
+            saved, message = create_task_dependency(
+                request.user,
+                todo_item.pk,
+                form.cleaned_data["prerequisite"].pk,
+            )
+            if saved:
+                messages.success(request, message)
+                return redirect("todo-dependencies", pk=todo_item.pk)
+            form.add_error(None, message)
+    else:
+        form = TodoDependencyForm(user=request.user, task=todo_item)
+    return render(request, "dashboard/todo_dependencies.html", {
+        "todo": todo_item,
+        "dependencies": todo_item.dependencies.select_related("prerequisite"),
+        "form": form,
+    })
+
+
+@login_required
+@require_POST
+def delete_todo_dependency(request, pk):
+    dependency = get_object_or_404(
+        TodoDependency.objects.select_related("todo"),
+        pk=pk,
+        todo__user=request.user,
+    )
+    todo_id = dependency.todo_id
+    dependency.delete()
+    messages.success(request, "Prerequisite removed.")
+    return redirect("todo-dependencies", pk=todo_id)
 
 
 @login_required

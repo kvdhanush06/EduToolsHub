@@ -1,7 +1,7 @@
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.db import models
-from django.db.models import Q
+from django.db.models import F, Q
 
 PRIORITY_CHOICES = [
     (1, "Low"),
@@ -122,3 +122,28 @@ class TodoSubtask(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class TodoDependency(models.Model):
+    todo = models.ForeignKey(
+        Todo, on_delete=models.CASCADE, related_name="dependencies"
+    )
+    prerequisite = models.ForeignKey(
+        Todo, on_delete=models.CASCADE, related_name="dependent_tasks"
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["todo", "prerequisite"], name="dashboard_todo_dependency_unique"
+            ),
+            models.CheckConstraint(
+                condition=~Q(todo=F("prerequisite")),
+                name="dashboard_todo_dependency_not_self",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["prerequisite", "todo"], name="dashboard_dep_reverse_idx"
+            )
+        ]
