@@ -1,4 +1,5 @@
 import calendar as month_calendar
+import copy
 from datetime import date, datetime, time, timedelta, timezone as datetime_timezone
 import json
 import uuid
@@ -26,6 +27,7 @@ from .forms import (ConversationLengthForm, ConversationMassForm, FlashcardForm,
                     UserPreferencesForm, UserRegistrationForm)
 from .models import CalendarEvent, Flashcard, FlashcardReview, HomeWork, HomeworkStep, Notes, Notification, PracticeQuestion, PracticeQuiz, QuizAttempt, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
 from .markdown_service import render_markdown
+from .calendar_recurrence import event_occurrences
 from .search_query import filter_all_tokens
 from .services import (convert_length, convert_mass, lookup_dictionary,
                        lookup_wikipedia, search_all_resources, search_books,
@@ -527,16 +529,20 @@ def todo_calendar(request):
         local_date = timezone.localtime(task.due).date()
         task_by_day.setdefault(local_date, []).append(task)
     event_by_day = {}
-    events = CalendarEvent.objects.filter(
-        user=request.user, starts_at__lt=end, ends_at__gte=start
+    events = CalendarEvent.objects.filter(user=request.user, starts_at__lt=end).filter(
+        Q(recurrence__in=["weekly", "monthly"]) | Q(recurrence="none", ends_at__gt=start)
     ).order_by("starts_at", "pk")
-    for event in events:
-        event_start = max(timezone.localtime(event.starts_at).date(), range_start_day)
-        event_end = min(timezone.localtime(event.ends_at - timedelta(microseconds=1)).date(), range_end_day - timedelta(days=1))
-        event_day = event_start
-        while event_day <= event_end:
-            event_by_day.setdefault(event_day, []).append(event)
-            event_day += timedelta(days=1)
+    for base_event in events:
+        for _event, occurrence_start, occurrence_end in event_occurrences(base_event, start, end):
+            displayed_event = copy.copy(base_event)
+            displayed_event.starts_at = occurrence_start
+            displayed_event.ends_at = occurrence_end
+            event_start = max(timezone.localtime(occurrence_start).date(), range_start_day)
+            event_end = min(timezone.localtime(occurrence_end - timedelta(microseconds=1)).date(), range_end_day - timedelta(days=1))
+            event_day = event_start
+            while event_day <= event_end:
+                event_by_day.setdefault(event_day, []).append(displayed_event)
+                event_day += timedelta(days=1)
 
     if calendar_mode == "month":
         visible_dates = [day for week in month_calendar.Calendar(firstweekday=0).monthdatescalendar(first_day.year, first_day.month) for day in week]
