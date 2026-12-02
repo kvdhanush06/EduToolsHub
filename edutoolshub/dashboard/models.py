@@ -122,6 +122,11 @@ def note_attachment_upload_path(instance, filename):
     return f"notes/{instance.note.user_id}/{instance.note_id}/{uuid4().hex}{extension}"
 
 
+def homework_attachment_upload_path(instance, filename):
+    extension = Path(filename).suffix.lower()
+    return f"homework/{instance.homework.user_id}/{instance.homework_id}/{uuid4().hex}{extension}"
+
+
 private_note_storage = PrivateNoteStorage(base_url="/_private_files/")
 
 
@@ -138,14 +143,28 @@ class NoteAttachment(models.Model):
         indexes = [models.Index(fields=["note", "created_at"], name="dashboard_note_file_idx")]
 
 
-def _delete_note_attachment_file(sender, instance, **kwargs):
+class HomeworkAttachment(models.Model):
+    homework = models.ForeignKey("HomeWork", on_delete=models.CASCADE, related_name="attachments")
+    file = models.FileField(upload_to=homework_attachment_upload_path, storage=private_note_storage)
+    original_name = models.CharField(max_length=255)
+    content_type = models.CharField(max_length=80)
+    size = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+        indexes = [models.Index(fields=["homework", "created_at"], name="dashboard_hw_file_idx")]
+
+
+def _delete_private_attachment_file(sender, instance, **kwargs):
     name = instance.file.name
     storage = instance.file.storage
     if name:
         transaction.on_commit(lambda: storage.delete(name))
 
 
-post_delete.connect(_delete_note_attachment_file, sender=NoteAttachment, dispatch_uid="delete_private_note_attachment")
+post_delete.connect(_delete_private_attachment_file, sender=NoteAttachment, dispatch_uid="delete_private_note_attachment")
+post_delete.connect(_delete_private_attachment_file, sender=HomeworkAttachment, dispatch_uid="delete_private_homework_attachment")
 
 
 class NoteRevision(models.Model):

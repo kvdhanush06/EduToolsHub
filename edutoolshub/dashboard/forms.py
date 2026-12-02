@@ -100,6 +100,10 @@ class NoteAttachmentForm(forms.Form):
         return upload
 
 
+class HomeworkAttachmentForm(NoteAttachmentForm):
+    """Apply the same private, type-checked file policy to assignments."""
+
+
 class NoteFolderForm(forms.ModelForm):
     class Meta:
         model = NoteFolder

@@ -106,7 +106,19 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
-PRIVATE_MEDIA_ROOT = BASE_DIR / "private_media"
+PRIVATE_MEDIA_ROOT = Path(
+    os.environ.get("PRIVATE_MEDIA_ROOT", str(BASE_DIR / "private_media"))
+).expanduser()
+if not PRIVATE_MEDIA_ROOT.is_absolute():
+    PRIVATE_MEDIA_ROOT = BASE_DIR / PRIVATE_MEDIA_ROOT
+PRIVATE_MEDIA_ROOT = PRIVATE_MEDIA_ROOT.resolve()
+_public_media_root = MEDIA_ROOT.resolve()
+if (
+    PRIVATE_MEDIA_ROOT == _public_media_root
+    or _public_media_root in PRIVATE_MEDIA_ROOT.parents
+    or PRIVATE_MEDIA_ROOT in _public_media_root.parents
+):
+    raise RuntimeError("PRIVATE_MEDIA_ROOT must be separate from MEDIA_ROOT")
 
 LOGIN_REDIRECT_URL = "home"
 LOGIN_URL = "login"

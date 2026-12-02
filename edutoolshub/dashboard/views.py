@@ -21,14 +21,14 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views import generic
-from django.views.decorators.http import require_http_methods, require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .forms import (CalendarImportForm, ConversationLengthForm, ConversationMassForm, FlashcardForm, NoteAttachmentForm, NoteFolderForm, PracticeQuizForm,
+from .forms import (CalendarImportForm, ConversationLengthForm, ConversationMassForm, FlashcardForm, HomeworkAttachmentForm, NoteAttachmentForm, NoteFolderForm, PracticeQuizForm,
                     AccountDeletionForm, CalendarEventForm, ConversionForm, DashboardForm, HomeWorkForm,
                     HomeworkStepForm, NotesForm, StudyGoalForm, StudySessionForm,
                     OnboardingForm, ToDoForm, TodoDependencyForm, TodoSubtaskForm,
                     UserPreferencesForm, UserRegistrationForm)
-from .models import CalendarEvent, Flashcard, FlashcardReview, HomeWork, HomeworkStep, NoteAttachment, NoteFolder, NoteLink, Notes, NoteRevision, Notification, PracticeQuestion, PracticeQuiz, QuizAttempt, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
+from .models import CalendarEvent, Flashcard, FlashcardReview, HomeWork, HomeworkAttachment, HomeworkStep, NoteAttachment, NoteFolder, NoteLink, Notes, NoteRevision, Notification, PracticeQuestion, PracticeQuiz, QuizAttempt, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
 from .markdown_service import render_markdown
 from .calendar_recurrence import event_occurrences
 from .ics_import import MAX_ICS_BYTES, parse_ics_events
@@ -444,7 +444,9 @@ def homework(request):
 
     query = request.GET.get("q", "")[:200]
     archived = request.GET.get("archived") == "1"
-    queryset = HomeWork.objects.filter(user=request.user, is_archived=archived).order_by("pk")
+    queryset = HomeWork.objects.filter(user=request.user, is_archived=archived).prefetch_related(
+        "attachments"
+    ).order_by("pk")
     queryset = filter_all_tokens(queryset, query, ("subject", "course", "title", "description"))
     page_obj = _page(request, queryset)
     homework_done = page_obj.paginator.count == 0
@@ -457,6 +459,70 @@ def homework(request):
         "archived": archived,
     }
     return render(request, "dashboard/homework.html", context)
+
+
+@login_required
+@require_POST
+def upload_homework_attachment(request, pk):
+    homework_item = get_object_or_404(HomeWork, pk=pk, user=request.user)
+    return_url = f"{reverse('homework')}?archived=1" if homework_item.is_archived else reverse("homework")
+    form = HomeworkAttachmentForm(request.POST, request.FILES)
+    if not form.is_valid():
+        for error in form.errors.get("file", []):
+            messages.error(request, str(error))
+        return redirect(return_url)
+    upload = form.cleaned_data["file"]
+    original_name = "".join(
+        character if character >= " " and character not in "\x7f\\/" else "_"
+        for character in Path(upload.name).name
+    )[:255] or "attachment"
+    HomeworkAttachment.objects.create(
+        homework=homework_item,
+        file=upload,
+        original_name=original_name,
+        content_type=form.cleaned_data["content_type"],
+        size=upload.size,
+    )
+    messages.success(request, "Attachment added to this assignment.")
+    return redirect(return_url)
+
+
+@login_required
+@require_GET
+def download_homework_attachment(request, pk):
+    attachment = get_object_or_404(
+        HomeworkAttachment.objects.select_related("homework"),
+        pk=pk,
+        homework__user=request.user,
+    )
+    safe_name = "".join(
+        character if character >= " " and character not in "\x7f\\/" else "_"
+        for character in Path(attachment.original_name).name
+    )[:255] or "attachment"
+    response = FileResponse(
+        attachment.file.open("rb"),
+        as_attachment=True,
+        filename=safe_name,
+        content_type=attachment.content_type,
+    )
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+@login_required
+@require_POST
+def delete_homework_attachment(request, pk):
+    attachment = get_object_or_404(
+        HomeworkAttachment.objects.select_related("homework"),
+        pk=pk,
+        homework__user=request.user,
+    )
+    return_url = f"{reverse('homework')}?archived=1" if attachment.homework.is_archived else reverse("homework")
+    attachment.delete()
+    messages.success(request, "Assignment attachment removed.")
+    return redirect(return_url)
 
 
 @login_required

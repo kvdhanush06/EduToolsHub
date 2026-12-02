@@ -35,6 +35,7 @@ Homework - EduToolsHub
                 <th scope="col">Subject</th>
                 <th scope="col">Title</th>
                 <th scope="col">Description</th>
+                <th scope="col">Attachments</th>
                 <th scope="col">Due</th>
                 <th scope="col">Repeats</th>
                 <th scope="col">Priority</th>
@@ -52,6 +53,20 @@ Homework - EduToolsHub
                 <td>{{ homework.subject }}{% if homework.course %}<br><small class="text-muted">{{ homework.course }}</small>{% endif %}</td>
                 <td>{{ homework.title }}</td>
                 <td>{{ homework.description }}</td>
+                <td>
+                    <div aria-label="Attachments for {{ homework.title }}">
+                        {% with homework_attachments=homework.attachments.all %}{% if homework_attachments %}<ul class="small ps-3 mb-2">{% for attachment in homework_attachments %}<li>
+                            <a href="{% url 'download-homework-attachment' attachment.pk %}">{{ attachment.original_name }}</a> ({{ attachment.size|filesizeformat }})
+                            <form class="d-inline" method="post" action="{% url 'delete-homework-attachment' attachment.pk %}">{% csrf_token %}<button class="btn btn-sm btn-link text-danger p-0" type="submit" aria-label="Remove {{ attachment.original_name }}">Remove</button></form>
+                        </li>{% endfor %}</ul>{% endif %}{% endwith %}
+                        <form method="post" enctype="multipart/form-data" action="{% url 'upload-homework-attachment' homework.pk %}">
+                            {% csrf_token %}<label class="visually-hidden" for="homework-file-{{ homework.pk }}">Add attachment to {{ homework.title }}</label>
+                            <input class="form-control form-control-sm" id="homework-file-{{ homework.pk }}" name="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt" required>
+                            <button class="btn btn-sm btn-outline-secondary mt-1" type="submit">Add attachment</button>
+                            <div class="form-text">PDF, PNG, JPEG, WebP, or UTF-8 text. Maximum 10 MB.</div>
+                        </form>
+                    </div>
+                </td>
                 <td>{{ homework.due }}</td>
                 <td>{{ homework.get_recurrence_display }}</td>
                 <td>{{ homework.get_priority_display }}</td>
