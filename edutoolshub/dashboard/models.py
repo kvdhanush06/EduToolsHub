@@ -95,6 +95,20 @@ class Notes(models.Model):
         return self.title
 
 
+class NoteRevision(models.Model):
+    note = models.ForeignKey(Notes, on_delete=models.CASCADE, related_name="revisions")
+    title = models.CharField(max_length=200)
+    description = models.TextField()
+    category = models.CharField(max_length=80, blank=True, default="")
+    tags = models.CharField(max_length=250, blank=True, default="")
+    folder_name = models.CharField(max_length=80, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        indexes = [models.Index(fields=["note", "created_at"], name="dashboard_revision_note_idx")]
+
+
 class NoteLink(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="note_links")
     source = models.ForeignKey(Notes, on_delete=models.CASCADE, related_name="outgoing_links")

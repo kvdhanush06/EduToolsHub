@@ -27,7 +27,7 @@ from .forms import (CalendarImportForm, ConversationLengthForm, ConversationMass
                     HomeworkStepForm, NotesForm, StudyGoalForm, StudySessionForm,
                     OnboardingForm, ToDoForm, TodoDependencyForm, TodoSubtaskForm,
                     UserPreferencesForm, UserRegistrationForm)
-from .models import CalendarEvent, Flashcard, FlashcardReview, HomeWork, HomeworkStep, NoteFolder, NoteLink, Notes, Notification, PracticeQuestion, PracticeQuiz, QuizAttempt, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
+from .models import CalendarEvent, Flashcard, FlashcardReview, HomeWork, HomeworkStep, NoteFolder, NoteLink, Notes, NoteRevision, Notification, PracticeQuestion, PracticeQuiz, QuizAttempt, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
 from .markdown_service import render_markdown
 from .calendar_recurrence import event_occurrences
 from .ics_import import MAX_ICS_BYTES, parse_ics_events
@@ -258,11 +258,26 @@ def delete_note(request, pk=None):
 def edit_note(request, pk):
     note = get_object_or_404(Notes, id=pk, user=request.user)
     if request.method == "POST":
-        form = NotesForm(request.POST, instance=note, user=request.user)
-        if form.is_valid():
-            form.save()
-            messages.success(request, "Note updated successfully")
-            return redirect("notes-detail", pk=note.pk)
+        with transaction.atomic():
+            note = get_object_or_404(
+                Notes.objects.select_for_update(), id=pk, user=request.user
+            )
+            previous_version = {
+                "title": note.title,
+                "description": note.description,
+                "category": note.category,
+                "tags": note.tags,
+                "folder_name": note.folder.name if note.folder_id else "",
+            }
+            form = NotesForm(request.POST, instance=note, user=request.user)
+            if form.is_valid():
+                if form.has_changed():
+                    NoteRevision.objects.create(
+                        note=note, **previous_version,
+                    )
+                form.save()
+                messages.success(request, "Note updated successfully")
+                return redirect("notes-detail", pk=note.pk)
     else:
         form = NotesForm(instance=note, user=request.user)
     return render(request, "dashboard/note_edit.html", {"form": form, "note": note})
@@ -279,6 +294,7 @@ class NotesDetailView(generic.DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["rendered_content"] = render_markdown(self.object.description)
+        context["revision_history"] = self.object.revisions.all()[:20]
         links = NoteLink.objects.filter(user=self.request.user, source=self.object).select_related("target")
         context["related_notes"] = links
         context["available_notes"] = Notes.objects.filter(
@@ -1458,7 +1474,9 @@ def notification_read(request, pk):
 def data_export(request):
     """Download a JSON archive containing only the signed-in user's records."""
     user = request.user
-    notes = Notes.objects.filter(user=user).prefetch_related("outgoing_links__target").order_by("pk")
+    notes = Notes.objects.filter(user=user).prefetch_related(
+        "outgoing_links__target", "revisions"
+    ).order_by("pk")
     homeworks = HomeWork.objects.filter(user=user).prefetch_related("steps").order_by("pk")
     todos = Todo.objects.filter(user=user).prefetch_related(
         "subtasks", "dependencies__prerequisite"
@@ -1499,6 +1517,12 @@ def data_export(request):
                 "folder": item.folder.name if item.folder_id else None,
                 "is_archived": item.is_archived,
                 "linked_notes": [link.target.title for link in item.outgoing_links.all()],
+                "revisions": [
+                    {"title": revision.title, "description": revision.description,
+                     "category": revision.category, "tags": revision.tags,
+                     "folder": revision.folder_name, "created_at": revision.created_at.isoformat()}
+                    for revision in item.revisions.all()
+                ],
                 "updated_at": item.updated_at.isoformat(),
             }
             for item in notes

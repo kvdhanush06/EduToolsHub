@@ -21,6 +21,15 @@
                     </li>{% empty %}<li class="text-muted">No linked notes yet.</li>{% endfor %}</ul>
                     {% if available_notes %}<form method="post" action="{% url 'link-note' note.pk %}" class="d-flex gap-2 align-items-end">{% csrf_token %}<input type="hidden" name="action" value="link"><div><label class="form-label" for="related-note-select">Link another note</label><select class="form-select" id="related-note-select" name="target_note" required>{% for candidate in available_notes %}<option value="{{ candidate.pk }}">{{ candidate.title }}</option>{% endfor %}</select></div><button class="btn btn-outline-primary" type="submit">Add link</button></form>{% endif %}
                 </section>
+                <hr>
+                <section aria-labelledby="note-revisions-heading">
+                    <h3 class="h5" id="note-revisions-heading">Revision history</h3>
+                    {% if revision_history %}<ol class="list-group list-group-numbered">{% for revision in revision_history %}<li class="list-group-item">
+                        <div class="d-flex flex-wrap justify-content-between gap-2"><strong>{{ revision.title }}</strong><time class="small text-muted" datetime="{{ revision.created_at|date:'c' }}">{{ revision.created_at }}</time></div>
+                        <pre class="mt-2 mb-0 text-wrap">{{ revision.description }}</pre>
+                        {% if revision.category or revision.tags or revision.folder_name %}<p class="small text-muted mb-0 mt-2">{% if revision.category %}{{ revision.category }}{% endif %}{% if revision.tags %}{% if revision.category %} · {% endif %}{{ revision.tags }}{% endif %}{% if revision.folder_name %} · {{ revision.folder_name }}{% endif %}</p>{% endif %}
+                    </li>{% endfor %}</ol>{% else %}<p class="text-muted">Edits to this note will appear here.</p>{% endif %}
+                </section>
             </div>
         </div>
     </div>
