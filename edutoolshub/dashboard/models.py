@@ -18,6 +18,13 @@ RECURRENCE_CHOICES = [
     ("monthly", "Monthly"),
 ]
 
+TASK_STATUS_CHOICES = [
+    ("todo", "To do"),
+    ("in_progress", "In progress"),
+    ("blocked", "Blocked"),
+    ("done", "Done"),
+]
+
 
 class Notes(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
@@ -87,6 +94,7 @@ class HomeWork(models.Model):
 
 
 class Todo(models.Model):
+    STATUS_CHOICES = TASK_STATUS_CHOICES
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     title = models.CharField(max_length=100)
     description = models.TextField(blank=True, default="")
@@ -105,6 +113,7 @@ class Todo(models.Model):
     )
     priority = models.PositiveSmallIntegerField(choices=PRIORITY_CHOICES, default=2)
     estimated_minutes = models.PositiveIntegerField(default=15)
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default="todo")
     is_finished = models.BooleanField(default=False)
     is_archived = models.BooleanField(default=False)
 
@@ -131,6 +140,17 @@ class Todo(models.Model):
         super().clean()
         if self.recurrence != "none" and self.due is None:
             raise ValidationError({"due": "A recurring task needs a due date."})
+
+    def save(self, *args, **kwargs):
+        if self.is_finished or self.status == "done":
+            self.is_finished = True
+            self.status = "done"
+        else:
+            self.is_finished = False
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and {"is_finished", "status"} & set(update_fields):
+            kwargs["update_fields"] = set(update_fields) | {"is_finished", "status"}
+        return super().save(*args, **kwargs)
 
     def __str__(self):
         return self.title

@@ -10,6 +10,8 @@ ToDo - EduToolsHub
         <a class="nav-link{% if not show_archived %} active{% endif %}" href="{% url 'todo' %}">Active tasks</a>
         <a class="nav-link{% if show_archived %} active{% endif %}" href="{% url 'todo' %}?archived=1">Archived tasks</a>
         <a class="nav-link" href="{% url 'todo-calendar' %}">Calendar</a>
+        <a class="nav-link{% if not board_mode %} active{% endif %}" href="{% url 'todo' %}{% if query %}?q={{ query|urlencode }}{% endif %}">List view</a>
+        {% if not show_archived %}<a class="nav-link{% if board_mode %} active{% endif %}" href="{% url 'todo' %}?view=board">Board view</a>{% endif %}
     </nav>
     <form method="get" class="mb-3" role="search">
         {% if show_archived %}<input type="hidden" name="archived" value="1">{% endif %}
@@ -49,7 +51,29 @@ ToDo - EduToolsHub
         <p class="mb-0 text-muted">{{ next_task_reason }} Priority: {{ next_task.get_priority_display }}{% if next_task.due %}. Due {{ next_task.due }}{% endif %}</p>
     </section>
     {% endif %}
-    {% if not todos_done %}
+    {% if board_mode %}
+    <section aria-label="Task status board">
+        <p class="small text-muted">Board shows up to 200 matching tasks. Use each status selector to move a task; all controls work by keyboard.</p>
+        <div class="row g-3">
+        {% for column in board_column_list %}
+            <section class="col-12 col-md-6 col-xl-3" aria-labelledby="board-{{ column.key }}">
+                <div class="border rounded p-3 h-100"><h2 class="h5" id="board-{{ column.key }}">{{ column.label }} <span class="badge text-bg-light">{{ column.tasks|length }}</span></h2>
+                {% for task in column.tasks %}<article class="card mb-3"><div class="card-body">
+                    <h3 class="h6"><a href="{% url 'edit-todo' task.pk %}">{{ task.title }}</a></h3>
+                    {% if task.due %}<p class="small text-muted mb-2">Due {{ task.due }}</p>{% endif %}
+                    <p class="small mb-2">{{ task.get_priority_display }}{% if task.category %} · {{ task.category }}{% endif %}</p>
+                    <form method="post" action="{% url 'todo-status' task.pk %}" class="d-flex gap-2">
+                        {% csrf_token %}<label class="visually-hidden" for="status-{{ task.pk }}">Move {{ task.title }} to</label>
+                        <select class="form-select form-select-sm" id="status-{{ task.pk }}" name="status">
+                            {% for value, label in task.STATUS_CHOICES %}<option value="{{ value }}" {% if task.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                        </select><button class="btn btn-sm btn-outline-primary" type="submit">Move</button>
+                    </form>
+                </div></article>{% empty %}<p class="small text-muted">No tasks in this state.</p>{% endfor %}</div>
+            </section>
+        {% endfor %}
+        </div>
+    </section>
+    {% elif not todos_done %}
         <form id="bulk-todo-form" method="post" action="{% url 'bulk-todo' %}" class="d-flex align-items-end gap-2 mb-3">
             {% csrf_token %}
             <div>

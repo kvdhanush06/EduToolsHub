@@ -42,6 +42,7 @@ urlpatterns = [
     path("conversion/", views.conversion, name="conversion"),
     path("update_homework/<int:pk>", views.update_homework, name="update-homework"),
     path("update_todo/<int:pk>", views.update_todo, name="update-todo"),
+    path("todo/<int:pk>/status/", views.update_todo_status, name="todo-status"),
     path("archive_todo/<int:pk>", views.archive_todo, name="archive-todo"),
     path("todo/bulk/", views.bulk_todo, name="bulk-todo"),
     path("todo/<int:pk>/subtasks/", views.todo_subtasks, name="todo-subtasks"),

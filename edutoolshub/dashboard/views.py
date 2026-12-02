@@ -400,6 +400,16 @@ def todo(request):
     queryset = filter_all_tokens(
         queryset, query, ("title", "description", "category", "tags")
     )
+    board_mode = request.GET.get("view") == "board" and not show_archived
+    board_columns = None
+    if board_mode:
+        items = list(queryset.select_related().prefetch_related("subtasks")[:200])
+        board_columns = {
+            "todo": [item for item in items if item.status == "todo"],
+            "in_progress": [item for item in items if item.status == "in_progress"],
+            "blocked": [item for item in items if item.status == "blocked"],
+            "done": [item for item in items if item.status == "done"],
+        }
     page_obj = _page(request, queryset)
     todos_done = page_obj.paginator.count == 0
     next_task = None if show_archived else next_task_for(request.user)
@@ -413,6 +423,14 @@ def todo(request):
         "status_filter": status,
         "priority_filter": priority,
         "sort": sort,
+        "board_mode": board_mode,
+        "board_columns": board_columns,
+        "board_column_list": ([
+            {"key": "todo", "label": "To do", "tasks": board_columns["todo"]},
+            {"key": "in_progress", "label": "In progress", "tasks": board_columns["in_progress"]},
+            {"key": "blocked", "label": "Blocked", "tasks": board_columns["blocked"]},
+            {"key": "done", "label": "Done", "tasks": board_columns["done"]},
+        ] if board_columns is not None else []),
         "next_task": next_task,
         "next_task_reason": (
             task_suggestion_reason(next_task) if next_task else ""
@@ -562,7 +580,8 @@ def update_todo(request, pk=None):
             messages.error(request, "Complete this task's prerequisites first.")
             return redirect("todo")
         todo.is_finished = is_finished
-        todo.save(update_fields=["is_finished"])
+        todo.status = "done" if is_finished else "todo"
+        todo.save(update_fields=["is_finished", "status"])
         if is_finished and todo.recurrence != "none":
             Todo.objects.get_or_create(
                 recurrence_source=todo,
@@ -578,6 +597,24 @@ def update_todo(request, pk=None):
                     "estimated_minutes": todo.estimated_minutes,
                 },
             )
+    return redirect("todo")
+
+
+@login_required
+@require_POST
+def update_todo_status(request, pk):
+    status = request.POST.get("status")
+    if status not in {choice[0] for choice in Todo.STATUS_CHOICES}:
+        return HttpResponseBadRequest("Invalid task status.")
+    with transaction.atomic():
+        task = get_object_or_404(Todo.objects.select_for_update(), pk=pk, user=request.user)
+        if status == "done" and task.dependencies.filter(prerequisite__is_finished=False).exists():
+            messages.error(request, "Complete this task's prerequisites first.")
+            return redirect("todo")
+        task.status = status
+        task.is_finished = status == "done"
+        task.save(update_fields=["status", "is_finished"])
+    messages.success(request, "Task status updated.")
     return redirect("todo")
 
 

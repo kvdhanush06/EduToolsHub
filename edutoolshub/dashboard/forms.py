@@ -122,7 +122,7 @@ class ToDoForm(forms.ModelForm):
         model = Todo
         fields = [
             "title", "description", "category", "tags", "due", "recurrence",
-            "priority", "estimated_minutes", "is_finished",
+            "priority", "estimated_minutes", "status", "is_finished",
         ]
         widgets = {"due": DateTimeLocalInput()}
 
@@ -135,6 +135,7 @@ class ToDoForm(forms.ModelForm):
         )
         self.fields["estimated_minutes"].min_value = 5
         self.fields["estimated_minutes"].max_value = 480
+        self.fields["status"].required = False
 
     def clean_recurrence(self):
         return self.cleaned_data.get("recurrence") or "none"
@@ -160,6 +161,13 @@ class ToDoForm(forms.ModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
+        cleaned_data["status"] = cleaned_data.get("status") or (
+            self.instance.status if self.instance.pk else "todo"
+        )
+        if cleaned_data.get("is_finished"):
+            cleaned_data["status"] = "done"
+        elif cleaned_data["status"] == "done":
+            cleaned_data["is_finished"] = True
         if cleaned_data.get("recurrence", "none") != "none" and not cleaned_data.get("due"):
             self.add_error("due", "A recurring task needs a due date.")
         return cleaned_data
