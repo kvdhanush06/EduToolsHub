@@ -1119,6 +1119,7 @@ def data_export(request):
             {
                 "title": item.title,
                 "description": item.description,
+                "notes": item.notes,
                 "category": item.category,
                 "tags": item.tags,
                 "due": item.due.isoformat() if item.due else None,

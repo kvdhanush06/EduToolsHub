@@ -121,7 +121,7 @@ class ToDoForm(forms.ModelForm):
     class Meta:
         model = Todo
         fields = [
-            "title", "description", "category", "tags", "due", "recurrence",
+            "title", "description", "notes", "category", "tags", "due", "recurrence",
             "priority", "estimated_minutes", "status", "is_finished",
         ]
         widgets = {"due": DateTimeLocalInput()}

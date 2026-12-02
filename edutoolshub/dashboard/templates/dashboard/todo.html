@@ -60,6 +60,8 @@ ToDo - EduToolsHub
                 <div class="border rounded p-3 h-100"><h2 class="h5" id="board-{{ column.key }}">{{ column.label }} <span class="badge text-bg-light">{{ column.tasks|length }}</span></h2>
                 {% for task in column.tasks %}<article class="card mb-3"><div class="card-body">
                     <h3 class="h6"><a href="{% url 'edit-todo' task.pk %}">{{ task.title }}</a></h3>
+                    {% if task.description %}<p class="mb-2">{{ task.description|truncatechars:160 }}</p>{% endif %}
+                    {% if task.notes %}<p class="small text-muted mb-2">{{ task.notes|truncatechars:160 }}</p>{% endif %}
                     {% if task.due %}<p class="small text-muted mb-2">Due {{ task.due }}</p>{% endif %}
                     <p class="small mb-2">{{ task.get_priority_display }}{% if task.category %} · {{ task.category }}{% endif %}</p>
                     <form method="post" action="{% url 'todo-status' task.pk %}" class="d-flex gap-2">
@@ -105,7 +107,7 @@ ToDo - EduToolsHub
             <tr>
                 <th scope="row">{{ forloop.counter }}</th>
                 <td><input class="form-check-input" type="checkbox" form="bulk-todo-form" name="todo_ids" value="{{ todo.pk }}" aria-label="Select {{ todo.title }}"></td>
-                <td>{{ todo.title }}</td>
+                <td>{{ todo.title }}{% if todo.notes %}<br><small class="text-muted">{{ todo.notes|truncatechars:160 }}</small>{% endif %}</td>
                 <td>{{ todo.category|default:"Uncategorized" }}{% if todo.tags %}<br><small>{{ todo.tags }}</small>{% endif %}</td>
                 <td>{% if todo.due %}{{ todo.due }}{% else %}<span class="text-muted">No due date</span>{% endif %}</td>
                 <td>{{ todo.get_recurrence_display }}</td>

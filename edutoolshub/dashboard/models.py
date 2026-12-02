@@ -98,6 +98,7 @@ class Todo(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     title = models.CharField(max_length=100)
     description = models.TextField(blank=True, default="")
+    notes = models.TextField(blank=True, default="")
     category = models.CharField(max_length=80, blank=True, default="")
     tags = models.CharField(max_length=250, blank=True, default="")
     due = models.DateTimeField(null=True, blank=True)
