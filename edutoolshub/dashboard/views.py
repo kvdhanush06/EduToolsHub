@@ -1,5 +1,6 @@
 import calendar as month_calendar
 from datetime import date, datetime, time, timedelta
+import json
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -7,7 +8,7 @@ from django.db import transaction
 from django.db.models import F, Max
 from django.db.models.functions import Lower
 from django.core.paginator import Paginator
-from django.http import HttpResponseBadRequest
+from django.http import HttpResponse, HttpResponseBadRequest
 from django.utils.decorators import method_decorator
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -771,3 +772,77 @@ def profile(request):
     }
 
     return render(request, "dashboard/profile.html", context)
+
+
+@login_required
+def data_export(request):
+    """Download a JSON archive containing only the signed-in user's records."""
+    user = request.user
+    notes = Notes.objects.filter(user=user).order_by("pk")
+    homeworks = HomeWork.objects.filter(user=user).prefetch_related("steps").order_by("pk")
+    todos = Todo.objects.filter(user=user).prefetch_related(
+        "subtasks", "dependencies__prerequisite"
+    ).order_by("pk")
+    payload = {
+        "schema_version": 1,
+        "exported_at": timezone.now().isoformat(),
+        "account": {"username": user.get_username(), "email": user.email},
+        "notes": [
+            {
+                "title": item.title,
+                "description": item.description,
+                "category": item.category,
+                "tags": item.tags,
+                "is_pinned": item.is_pinned,
+                "is_archived": item.is_archived,
+                "updated_at": item.updated_at.isoformat(),
+            }
+            for item in notes
+        ],
+        "homework": [
+            {
+                "subject": item.subject,
+                "title": item.title,
+                "description": item.description,
+                "due": item.due.isoformat(),
+                "priority": item.priority,
+                "estimated_minutes": item.estimated_minutes,
+                "is_finished": item.is_finished,
+                "requirements": [
+                    {"title": step.title, "is_finished": step.is_finished, "position": step.position}
+                    for step in item.steps.all()
+                ],
+            }
+            for item in homeworks
+        ],
+        "tasks": [
+            {
+                "title": item.title,
+                "description": item.description,
+                "category": item.category,
+                "tags": item.tags,
+                "due": item.due.isoformat() if item.due else None,
+                "recurrence": item.recurrence,
+                "priority": item.priority,
+                "estimated_minutes": item.estimated_minutes,
+                "is_finished": item.is_finished,
+                "is_archived": item.is_archived,
+                "subtasks": [
+                    {"title": child.title, "is_finished": child.is_finished, "position": child.position}
+                    for child in item.subtasks.all()
+                ],
+                "prerequisites": [
+                    dependency.prerequisite.title
+                    for dependency in item.dependencies.all()
+                ],
+            }
+            for item in todos
+        ],
+    }
+    response = HttpResponse(
+        json.dumps(payload, ensure_ascii=False, indent=2),
+        content_type="application/json",
+    )
+    response["Content-Disposition"] = 'attachment; filename="edutoolshub-data-export.json"'
+    response["Cache-Control"] = "no-store"
+    return response
