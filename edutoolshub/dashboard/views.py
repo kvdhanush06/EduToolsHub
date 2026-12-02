@@ -1188,9 +1188,34 @@ def saved_resources(request):
     collections = SavedResource.objects.filter(user=request.user).exclude(
         collection=""
     ).order_by("collection").values_list("collection", flat=True).distinct()
+    resource_list = list(resources[:100])
+    related_resources = {}
+    for resource in resource_list:
+        same_collection = [
+            candidate for candidate in resource_list
+            if candidate.pk != resource.pk and resource.collection
+            and candidate.collection.casefold() == resource.collection.casefold()
+        ][:3]
+        suggestions = [
+            {"resource": candidate, "reason": "Same collection"}
+            for candidate in same_collection
+        ]
+        if len(suggestions) < 3:
+            same_provider = [
+                candidate for candidate in resource_list
+                if candidate.pk != resource.pk and candidate.provider == resource.provider
+                and candidate.pk not in {item["resource"].pk for item in suggestions}
+            ][:3 - len(suggestions)]
+            suggestions.extend(
+                {"resource": candidate, "reason": "Same provider"}
+                for candidate in same_provider
+            )
+        related_resources[resource.pk] = suggestions
+        resource.related_resources = suggestions
     return render(request, "dashboard/saved_resources.html", {
-        "resources": resources[:100], "collection": collection, "collections": collections,
+        "resources": resource_list, "collection": collection, "collections": collections,
         "favorites_only": favorites_only,
+        "related_resources": related_resources,
     })
 
 
