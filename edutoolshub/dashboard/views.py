@@ -1,7 +1,8 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import Max
+from django.db.models import F, Max
+from django.db.models.functions import Lower
 from django.core.paginator import Paginator
 from django.http import HttpResponseBadRequest
 from django.utils.decorators import method_decorator
@@ -214,6 +215,32 @@ def todo(request):
     queryset = Todo.objects.filter(
         user=request.user, is_archived=show_archived
     ).prefetch_related("subtasks").order_by("pk")
+    status = request.GET.get("status", "all")
+    if status not in {"all", "open", "completed", "overdue"}:
+        status = "all"
+    if status == "open":
+        queryset = queryset.filter(is_finished=False)
+    elif status == "completed":
+        queryset = queryset.filter(is_finished=True)
+    elif status == "overdue":
+        queryset = queryset.filter(is_finished=False, due__lt=timezone.now())
+
+    priority = request.GET.get("priority", "")
+    if priority not in {"1", "2", "3", "4"}:
+        priority = ""
+    if priority:
+        queryset = queryset.filter(priority=int(priority))
+
+    sort = request.GET.get("sort", "created")
+    if sort not in {"created", "due", "priority", "title"}:
+        sort = "created"
+    ordering = {
+        "created": ("pk",),
+        "due": (F("due").asc(nulls_last=True), "pk"),
+        "priority": ("-priority", F("due").asc(nulls_last=True), "pk"),
+        "title": (Lower("title"), "pk"),
+    }
+    queryset = queryset.order_by(*ordering[sort])
     queryset = filter_all_tokens(
         queryset, query, ("title", "description", "category", "tags")
     )
@@ -226,6 +253,9 @@ def todo(request):
         "todos_done": todos_done,
         "query": query,
         "show_archived": show_archived,
+        "status_filter": status,
+        "priority_filter": priority,
+        "sort": sort,
     }
     return render(request, "dashboard/todo.html", context)
 
@@ -276,6 +306,27 @@ def archive_todo(request, pk):
         request,
         "Task archived." if todo_item.is_archived else "Task restored.",
     )
+    return redirect("todo")
+
+
+@login_required
+@require_POST
+def bulk_todo(request):
+    raw_ids = request.POST.getlist("todo_ids")
+    action = request.POST.get("action")
+    if action not in {"archive", "restore"}:
+        return HttpResponseBadRequest("action must be archive or restore.")
+    if not raw_ids or len(raw_ids) > 100:
+        return HttpResponseBadRequest("Select between 1 and 100 tasks.")
+    if any(not value.isdecimal() or int(value) <= 0 for value in raw_ids):
+        return HttpResponseBadRequest("Task identifiers must be positive integers.")
+
+    task_ids = {int(value) for value in raw_ids}
+    with transaction.atomic():
+        Todo.objects.filter(user=request.user, pk__in=task_ids).update(
+            is_archived=(action == "archive")
+        )
+    messages.success(request, "Selected tasks updated.")
     return redirect("todo")
 
 

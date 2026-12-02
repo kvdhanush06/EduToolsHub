@@ -19,6 +19,7 @@ urlpatterns = [
     path("update_homework/<int:pk>", views.update_homework, name="update-homework"),
     path("update_todo/<int:pk>", views.update_todo, name="update-todo"),
     path("archive_todo/<int:pk>", views.archive_todo, name="archive-todo"),
+    path("todo/bulk/", views.bulk_todo, name="bulk-todo"),
     path("todo/<int:pk>/subtasks/", views.todo_subtasks, name="todo-subtasks"),
     path("todo/subtasks/<int:pk>/complete/", views.complete_todo_subtask, name="complete-todo-subtask"),
     path("delete_homework/<int:pk>", views.delete_homework, name="delete-homework"),
