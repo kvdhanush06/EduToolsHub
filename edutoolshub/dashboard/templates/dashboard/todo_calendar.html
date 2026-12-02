@@ -21,7 +21,7 @@
     <nav class="d-flex align-items-center justify-content-between mb-3" aria-label="Calendar navigation">
         <a class="btn btn-outline-secondary" href="{{ previous_href }}" aria-label="Previous {{ calendar_mode }}">Previous</a>
         <h2 class="h4 mb-0" aria-live="polite">{{ month_title }}</h2>
-        <div class="d-flex gap-2"><a class="btn btn-outline-secondary" href="{% url 'calendar-export' %}">Export ICS</a><a class="btn btn-outline-secondary" href="{{ next_href }}" aria-label="Next {{ calendar_mode }}">Next</a></div>
+        <div class="d-flex gap-2"><a class="btn btn-outline-secondary" href="{% url 'calendar-import' %}">Import ICS</a><a class="btn btn-outline-secondary" href="{% url 'calendar-export' %}">Export ICS</a><a class="btn btn-outline-secondary" href="{{ next_href }}" aria-label="Next {{ calendar_mode }}">Next</a></div>
     </nav>
     {% if calendar_mode == "month" %}
     <div class="table-responsive">

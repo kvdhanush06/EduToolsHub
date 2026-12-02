@@ -1,0 +1,22 @@
+{% extends 'dashboard/base.html' %}
+{% block title %}Import calendar - EduToolsHub{% endblock title %}
+{% block content %}
+<main class="container py-4">
+    <nav aria-label="Calendar navigation" class="mb-3"><a href="{% url 'todo-calendar' %}">Academic calendar</a></nav>
+    <h1 class="h2">Import calendar events</h1>
+    <p>Upload a UTF-8 ICS file. Up to 100 events and 512 KB are accepted. UTC, named time zones, all-day dates, and simple weekly or monthly repeats are supported. Unsupported recurrence rules are rejected so event schedules are not silently changed.</p>
+    <form method="post" enctype="multipart/form-data" class="card card-body" novalidate>
+        {% csrf_token %}
+        <div class="mb-3">
+            {{ form.calendar_file.label_tag }}
+            {{ form.calendar_file }}
+            {% if form.calendar_file.help_text %}<div class="form-text">{{ form.calendar_file.help_text }}</div>{% endif %}
+            {% for error in form.calendar_file.errors %}<div class="text-danger" role="alert">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="d-flex gap-2">
+            <button class="btn btn-primary" type="submit">Import events</button>
+            <a class="btn btn-outline-secondary" href="{% url 'todo-calendar' %}">Cancel</a>
+        </div>
+    </form>
+</main>
+{% endblock content %}

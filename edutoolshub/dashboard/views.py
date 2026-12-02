@@ -21,7 +21,7 @@ from django.utils import timezone
 from django.views import generic
 from django.views.decorators.http import require_http_methods, require_POST
 
-from .forms import (ConversationLengthForm, ConversationMassForm, FlashcardForm, NoteFolderForm, PracticeQuizForm,
+from .forms import (CalendarImportForm, ConversationLengthForm, ConversationMassForm, FlashcardForm, NoteFolderForm, PracticeQuizForm,
                     AccountDeletionForm, CalendarEventForm, ConversionForm, DashboardForm, HomeWorkForm,
                     HomeworkStepForm, NotesForm, StudyGoalForm, StudySessionForm,
                     OnboardingForm, ToDoForm, TodoDependencyForm, TodoSubtaskForm,
@@ -29,6 +29,7 @@ from .forms import (ConversationLengthForm, ConversationMassForm, FlashcardForm,
 from .models import CalendarEvent, Flashcard, FlashcardReview, HomeWork, HomeworkStep, NoteFolder, NoteLink, Notes, Notification, PracticeQuestion, PracticeQuiz, QuizAttempt, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
 from .markdown_service import render_markdown
 from .calendar_recurrence import event_occurrences
+from .ics_import import MAX_ICS_BYTES, parse_ics_events
 from .search_query import filter_all_tokens
 from .services import (convert_length, convert_mass, lookup_dictionary,
                        lookup_wikipedia, search_all_resources, search_books,
@@ -699,21 +700,74 @@ def calendar_event_delete(request, pk):
 
 
 @login_required
+@require_http_methods(["GET", "POST"])
+def calendar_import(request):
+    form = CalendarImportForm(request.POST or None, request.FILES or None)
+    if request.method == "POST" and form.is_valid():
+        uploaded_file = form.cleaned_data["calendar_file"]
+        try:
+            events = parse_ics_events(
+                uploaded_file.read(MAX_ICS_BYTES + 1), timezone.get_current_timezone()
+            )
+        except ValueError as exc:
+            form.add_error("calendar_file", str(exc))
+        else:
+            with transaction.atomic():
+                CalendarEvent.objects.bulk_create([
+                    CalendarEvent(user=request.user, **event_data) for event_data in events
+                ])
+            first_month = timezone.localtime(events[0]["starts_at"]).strftime("%Y-%m")
+            messages.success(request, f"Imported {len(events)} calendar event(s).")
+            return redirect(f"{reverse('todo-calendar')}?month={first_month}")
+    return render(request, "dashboard/calendar_import.html", {"form": form})
+
+
+@login_required
 def calendar_export(request):
     def escape(value):
-        return str(value).replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
+        normalized = str(value).replace("\r\n", "\n").replace("\r", "\n")
+        normalized = "".join(
+            character for character in normalized
+            if character in "\n\t" or ord(character) >= 32
+        )
+        return normalized.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
+
+    def fold_line(line):
+        chunks = []
+        current = ""
+        current_bytes = 0
+        for character in line:
+            character_bytes = len(character.encode("utf-8"))
+            if current_bytes + character_bytes > 75:
+                chunks.append(current)
+                current = " "
+                current_bytes = 1
+            current += character
+            current_bytes += character_bytes
+        chunks.append(current)
+        return "\r\n".join(chunks)
 
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//EduToolsHub//Academic Calendar//EN"]
     for event in CalendarEvent.objects.filter(user=request.user).order_by("starts_at", "pk"):
-        start = timezone.localtime(event.starts_at).astimezone(datetime_timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        end = timezone.localtime(event.ends_at).astimezone(datetime_timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        if event.is_all_day:
+            start = timezone.localtime(event.starts_at).strftime("%Y%m%d")
+            end = timezone.localtime(event.ends_at).strftime("%Y%m%d")
+            start_line, end_line = f"DTSTART;VALUE=DATE:{start}", f"DTEND;VALUE=DATE:{end}"
+        else:
+            start = timezone.localtime(event.starts_at).astimezone(datetime_timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+            end = timezone.localtime(event.ends_at).astimezone(datetime_timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+            start_line, end_line = f"DTSTART:{start}", f"DTEND:{end}"
         lines.extend([
-            "BEGIN:VEVENT", f"UID:event-{event.pk}@edutoolshub", f"DTSTAMP:{timezone.now().astimezone(datetime_timezone.utc).strftime('%Y%m%dT%H%M%SZ')}",
-            f"DTSTART:{start}", f"DTEND:{end}", f"SUMMARY:{escape(event.title)}",
-            f"DESCRIPTION:{escape(event.description)}", f"CATEGORIES:{escape(event.category)}", "END:VEVENT",
+            "BEGIN:VEVENT", f"UID:event-{event.pk}@edutoolshub",
+            f"DTSTAMP:{timezone.now().astimezone(datetime_timezone.utc).strftime('%Y%m%dT%H%M%SZ')}",
+            start_line, end_line, f"SUMMARY:{escape(event.title)}",
+            f"DESCRIPTION:{escape(event.description)}", f"CATEGORIES:{escape(event.category)}",
         ])
+        if event.recurrence in {"weekly", "monthly"}:
+            lines.append(f"RRULE:FREQ={event.recurrence.upper()}")
+        lines.append("END:VEVENT")
     lines.append("END:VCALENDAR")
-    response = HttpResponse("\r\n".join(lines) + "\r\n", content_type="text/calendar; charset=utf-8")
+    response = HttpResponse("\r\n".join(fold_line(line) for line in lines) + "\r\n", content_type="text/calendar; charset=utf-8")
     response["Content-Disposition"] = 'attachment; filename="edutoolshub-calendar.ics"'
     response["Cache-Control"] = "no-store"
     return response

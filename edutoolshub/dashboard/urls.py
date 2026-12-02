@@ -48,6 +48,7 @@ urlpatterns = [
     path("calendar/events/create/", views.calendar_event_create, name="calendar-event-create"),
     path("calendar/events/<int:pk>/edit/", views.calendar_event_edit, name="calendar-event-edit"),
     path("calendar/events/<int:pk>/delete/", views.calendar_event_delete, name="calendar-event-delete"),
+    path("calendar/import/", views.calendar_import, name="calendar-import"),
     path("calendar/export.ics", views.calendar_export, name="calendar-export"),
     path("books/", views.books, name="books"),
     path("dictionary/", views.dictionary, name="dictionary"),

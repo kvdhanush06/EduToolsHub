@@ -32,6 +32,22 @@ class PracticeQuizForm(forms.Form):
         return cleaned
 
 
+class CalendarImportForm(forms.Form):
+    calendar_file = forms.FileField(
+        label="ICS calendar file",
+        help_text="Import up to 100 events from a UTF-8 .ics file, up to 512 KB.",
+        widget=forms.ClearableFileInput(attrs={"accept": ".ics,text/calendar", "class": "form-control"}),
+    )
+
+    def clean_calendar_file(self):
+        upload = self.cleaned_data["calendar_file"]
+        if not upload.name.lower().endswith(".ics"):
+            raise forms.ValidationError("Choose an .ics calendar file.")
+        if upload.size > 512 * 1024:
+            raise forms.ValidationError("Calendar files must be 512 KB or smaller.")
+        return upload
+
+
 class NotesForm(forms.ModelForm):
     class Meta:
         model = Notes
