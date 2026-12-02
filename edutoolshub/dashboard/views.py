@@ -1,5 +1,7 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
+from django.db.models import Max
 from django.core.paginator import Paginator
 from django.http import HttpResponseBadRequest
 from django.utils.decorators import method_decorator
@@ -9,8 +11,8 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from .forms import (ConversationLengthForm, ConversationMassForm,
                     ConversionForm, DashboardForm, HomeWorkForm, NotesForm,
-                    ToDoForm, UserRegistrationForm)
-from .models import HomeWork, Notes, Todo
+                    ToDoForm, TodoSubtaskForm, UserRegistrationForm)
+from .models import HomeWork, Notes, Todo, TodoSubtask
 from .markdown_service import render_markdown
 from .search_query import filter_all_tokens
 from .services import (convert_length, convert_mass, lookup_dictionary,
@@ -210,7 +212,7 @@ def todo(request):
     show_archived = request.GET.get("archived") == "1"
     queryset = Todo.objects.filter(
         user=request.user, is_archived=show_archived
-    ).order_by("pk")
+    ).prefetch_related("subtasks").order_by("pk")
     queryset = filter_all_tokens(
         queryset, query, ("title", "description", "category", "tags")
     )
@@ -253,6 +255,53 @@ def archive_todo(request, pk):
         "Task archived." if todo_item.is_archived else "Task restored.",
     )
     return redirect("todo")
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def todo_subtasks(request, pk):
+    todo_item = get_object_or_404(Todo, pk=pk, user=request.user)
+    if request.method == "POST":
+        form = TodoSubtaskForm(request.POST)
+        if form.is_valid():
+            with transaction.atomic():
+                locked_todo = Todo.objects.select_for_update().get(
+                    pk=todo_item.pk, user=request.user
+                )
+                last_position = locked_todo.subtasks.aggregate(
+                    last=Max("position")
+                )["last"]
+                subtask = form.save(commit=False)
+                subtask.todo = locked_todo
+                subtask.position = (
+                    last_position if last_position is not None else -1
+                ) + 1
+                subtask.save()
+            messages.success(request, "Subtask added.")
+            return redirect("todo-subtasks", pk=todo_item.pk)
+    else:
+        form = TodoSubtaskForm()
+    return render(request, "dashboard/todo_subtasks.html", {
+        "todo": todo_item,
+        "subtasks": todo_item.subtasks.all(),
+        "form": form,
+    })
+
+
+@login_required
+@require_POST
+def complete_todo_subtask(request, pk):
+    subtask = get_object_or_404(
+        TodoSubtask.objects.select_related("todo"),
+        pk=pk,
+        todo__user=request.user,
+    )
+    value = request.POST.get("is_finished")
+    if value not in {"0", "1"}:
+        return HttpResponseBadRequest("is_finished must be 0 or 1.")
+    subtask.is_finished = value == "1"
+    subtask.save(update_fields=["is_finished"])
+    return redirect("todo-subtasks", pk=subtask.todo_id)
 
 
 @login_required

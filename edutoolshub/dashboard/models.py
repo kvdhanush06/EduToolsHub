@@ -72,3 +72,22 @@ class Todo(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class TodoSubtask(models.Model):
+    todo = models.ForeignKey(
+        Todo, on_delete=models.CASCADE, related_name="subtasks"
+    )
+    title = models.CharField(max_length=200)
+    is_finished = models.BooleanField(default=False)
+    position = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["position", "pk"]
+        indexes = [
+            models.Index(fields=["todo", "position"], name="dashboard_subtask_order_idx")
+        ]
+
+    def __str__(self):
+        return self.title

@@ -2,7 +2,7 @@ from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 
-from .models import HomeWork, Notes, Todo
+from .models import HomeWork, Notes, Todo, TodoSubtask
 
 
 class NotesForm(forms.ModelForm):
@@ -71,6 +71,13 @@ class ToDoForm(forms.ModelForm):
         if len(tags) > 10:
             raise forms.ValidationError("Use no more than 10 tags per task.")
         return ", ".join(tags)
+
+
+class TodoSubtaskForm(forms.ModelForm):
+    class Meta:
+        model = TodoSubtask
+        fields = ["title"]
+        widgets = {"title": forms.TextInput(attrs={"autocomplete": "off"})}
 
 
 class ConversionForm(forms.Form):

@@ -62,6 +62,7 @@ ToDo - EduToolsHub
                     </form>
                 </td>
                 <td>
+                    <a class="btn btn-sm btn-outline-secondary" href="{% url 'todo-subtasks' todo.pk %}">Subtasks ({{ todo.subtasks.count }})</a>
                     <form method="post" action="{% url 'archive-todo' todo.id %}">
                         {% csrf_token %}
                         {% if show_archived %}<input type="hidden" name="action" value="restore"><button type="submit" class="btn btn-sm btn-outline-primary">Restore</button>

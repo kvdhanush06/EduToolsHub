@@ -1,0 +1,39 @@
+{% extends 'dashboard/base.html' %}
+{% load crispy_forms_tags %}
+
+{% block title %}Subtasks for {{ todo.title }} - EduToolsHub{% endblock title %}
+
+{% block content %}
+<main class="container py-4">
+    <a href="{% url 'todo' %}" class="btn btn-link px-0">Back to tasks</a>
+    <h1 class="h2">Subtasks for {{ todo.title }}</h1>
+
+    {% if subtasks %}
+    <ul class="list-group mb-4" aria-label="Subtasks">
+        {% for subtask in subtasks %}
+        <li class="list-group-item d-flex justify-content-between align-items-center gap-3">
+            <span{% if subtask.is_finished %} class="text-decoration-line-through"{% endif %}>{{ subtask.title }}</span>
+            <form method="post" action="{% url 'complete-todo-subtask' subtask.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="is_finished" value="{% if subtask.is_finished %}0{% else %}1{% endif %}">
+                <button class="btn btn-sm btn-outline-primary" type="submit" aria-label="{% if subtask.is_finished %}Reopen{% else %}Complete{% endif %} {{ subtask.title }}">
+                    {% if subtask.is_finished %}Reopen{% else %}Complete{% endif %}
+                </button>
+            </form>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="text-muted">Break this task into smaller steps when that helps.</p>
+    {% endif %}
+
+    <form method="post" novalidate>
+        {% csrf_token %}
+        <fieldset>
+            <legend class="h5">Add a subtask</legend>
+            {{ form|crispy }}
+        </fieldset>
+        <button class="btn btn-primary" type="submit">Add subtask</button>
+    </form>
+</main>
+{% endblock content %}
