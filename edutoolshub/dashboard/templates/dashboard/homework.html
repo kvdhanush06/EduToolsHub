@@ -6,6 +6,7 @@ Homework - EduToolsHub
 {% endblock title %}
 {% block content %}
 <div class="container">
+    <nav class="mb-3" aria-label="Homework views"><a class="btn btn-sm {% if not archived %}btn-primary{% else %}btn-outline-primary{% endif %}" href="{% url 'homework' %}">Active homework</a> <a class="btn btn-sm {% if archived %}btn-primary{% else %}btn-outline-primary{% endif %}" href="{% url 'homework' %}?archived=1">Archived homework</a></nav>
     <form method="get" class="mb-3" role="search">
         <label class="form-label" for="homework-query">Search homework</label>
         <div class="input-group">
@@ -28,7 +29,7 @@ Homework - EduToolsHub
                 <th scope="col">Estimated time</th>
                 <th scope="col">Requirements</th>
                 <th scope="col">Status</th>
-                <th scope="col">Delete</th>
+                <th scope="col">Archive</th>
             </tr>
         </thead>
         <tbody>
@@ -61,7 +62,7 @@ Homework - EduToolsHub
                         </button>
                     </form>
                 </td>
-                <td><form method="post" action="{% url 'delete-homework' homework.id %}">{% csrf_token %}<button type="submit" class="btn btn-link text-danger p-0" aria-label="Delete {{ homework.title }}"><i class="fa fa-trash fa-2x" aria-hidden="true"></i></button></form></td>
+                <td><form method="post" action="{% url 'archive-homework' homework.id %}">{% csrf_token %}<button type="submit" class="btn btn-outline-secondary btn-sm">{% if archived %}Restore{% else %}Archive{% endif %}</button></form></td>
             </tr>
             {% endfor %}
                 </tbody>
@@ -72,7 +73,7 @@ Homework - EduToolsHub
         {% if query %}
         <p class="text-muted">No homework matches your search.</p>
         {% else %}
-        <h4>All homeworks are completed!! Create more to have more!!</h4>
+        <h4>{% if archived %}No archived homework yet.{% else %}No active homework yet. Add an assignment below.{% endif %}</h4>
         {% endif %}
     {% endif %}
     </div>

@@ -79,6 +79,7 @@ class HomeWork(models.Model):
     priority = models.PositiveSmallIntegerField(choices=PRIORITY_CHOICES, default=2)
     estimated_minutes = models.PositiveIntegerField(default=15)
     is_finished = models.BooleanField(default=False)
+    is_archived = models.BooleanField(default=False)
 
     class Meta:
         indexes = [

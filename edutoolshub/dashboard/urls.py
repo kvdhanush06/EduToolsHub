@@ -24,6 +24,7 @@ urlpatterns = [
     path("notes/<int:pk>/archive/", views.archive_note, name="archive-note"),
     path("notes/<int:pk>/pin/", views.pin_note, name="pin-note"),
     path("homework/", views.homework, name="homework"),
+    path("homework/<int:pk>/archive/", views.archive_homework, name="archive-homework"),
     path("homework/<int:pk>/steps/", views.homework_steps, name="homework-steps"),
     path("homework/steps/<int:pk>/convert/", views.convert_homework_step, name="convert-homework-step"),
     path("youtube/", views.youtube, name="youtube"),

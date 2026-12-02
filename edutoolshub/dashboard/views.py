@@ -221,7 +221,8 @@ def homework(request):
         form = HomeWorkForm()
 
     query = request.GET.get("q", "")[:200]
-    queryset = HomeWork.objects.filter(user=request.user).order_by("pk")
+    archived = request.GET.get("archived") == "1"
+    queryset = HomeWork.objects.filter(user=request.user, is_archived=archived).order_by("pk")
     queryset = filter_all_tokens(queryset, query, ("subject", "title", "description"))
     page_obj = _page(request, queryset)
     homework_done = page_obj.paginator.count == 0
@@ -231,6 +232,7 @@ def homework(request):
         "homework_done": homework_done,
         "form": form,
         "query": query,
+        "archived": archived,
     }
     return render(request, "dashboard/homework.html", context)
 
@@ -303,6 +305,15 @@ def update_homework(request, pk=None):
         return HttpResponseBadRequest("is_finished must be 0 or 1.")
     homework.is_finished = is_finished
     homework.save()
+    return redirect("homework")
+
+
+@login_required
+@require_POST
+def archive_homework(request, pk):
+    homework = get_object_or_404(HomeWork, pk=pk, user=request.user)
+    homework.is_archived = not homework.is_archived
+    homework.save(update_fields=["is_archived"])
     return redirect("homework")
 
 
