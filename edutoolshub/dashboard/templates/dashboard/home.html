@@ -17,6 +17,7 @@
     <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><p class="text-muted mb-1">Assignments completed</p><p class="h3 mb-0">{{ completion_stats.homework_done }} <span class="fs-6 text-muted">/ {{ completion_stats.homework_total }}</span></p></div></div></div>
     <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><p class="text-muted mb-1">Task completion</p><p class="h3 mb-0">{{ completion_stats.tasks_percent }}%</p><div class="progress mt-2" role="progressbar" aria-label="Task completion" aria-valuenow="{{ completion_stats.tasks_percent }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width: {{ completion_stats.tasks_percent }}%"></div></div></div></div></div>
     <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><p class="text-muted mb-1">Open deadlines</p><p class="h3 mb-0">{{ completion_stats.open_deadlines }}</p></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><p class="text-muted mb-1">Study this week</p><p class="h3 mb-0">{{ weekly_study_minutes }} <span class="fs-6 text-muted">minutes</span></p><a href="{% url 'study-mode' %}">Study activity</a></div></div></div>
   </div>
   <div class="row g-4">
     <section class="col-12 col-lg-6" aria-labelledby="today-tasks-title">
@@ -38,6 +39,11 @@
       <div class="d-flex justify-content-between align-items-center"><h2 class="h4" id="recent-notes-title">Recently edited notes</h2><a href="{% url 'notes' %}">View all</a></div>
       {% if recent_notes %}<ul class="list-group">{% for note in recent_notes %}<li class="list-group-item"><a href="{% url 'notes-detail' note.pk %}">{{ note.title }}</a></li>{% endfor %}</ul>
       {% else %}<p class="text-muted">Keep useful study notes here. <a href="{% url 'notes' %}">Create a note</a>.</p>{% endif %}
+    </section>
+    <section class="col-12 col-lg-6" aria-labelledby="recent-resources-title">
+      <div class="d-flex justify-content-between align-items-center"><h2 class="h4" id="recent-resources-title">Recently opened resources</h2><a href="{% url 'saved-resources' %}">View library</a></div>
+      {% if recent_resources %}<ul class="list-group">{% for resource in recent_resources %}<li class="list-group-item d-flex justify-content-between gap-2"><a href="{% url 'open-saved-resource' resource.pk %}">{{ resource.title }}</a><time class="text-muted" datetime="{{ resource.last_accessed_at|date:'c' }}">{{ resource.last_accessed_at|date:"M j" }}</time></li>{% endfor %}</ul>
+      {% else %}<p class="text-muted">Resources you open from your saved library will appear here. <a href="{% url 'resource-search' %}">Find a resource</a>.</p>{% endif %}
     </section>
   </div>
 </main>

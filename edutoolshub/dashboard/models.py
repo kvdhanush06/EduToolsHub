@@ -392,6 +392,7 @@ class SavedResource(models.Model):
     collection = models.CharField(max_length=80, blank=True, default="")
     is_favorite = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
+    last_accessed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at", "-pk"]
@@ -399,7 +400,8 @@ class SavedResource(models.Model):
             models.UniqueConstraint(fields=["user", "url"], name="dashboard_saved_resource_unique")
         ]
         indexes = [
-            models.Index(fields=["user", "collection"], name="dashboard_res_collection_idx")
+            models.Index(fields=["user", "collection"], name="dashboard_res_collection_idx"),
+            models.Index(fields=["user", "last_accessed_at"], name="dashboard_res_access_idx"),
         ]
 
 

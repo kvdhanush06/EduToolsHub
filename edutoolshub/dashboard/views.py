@@ -76,6 +76,13 @@ def home(request):
         homework_counts = homework_queryset.aggregate(
             total=Count("pk"), done=Count("pk", filter=Q(is_finished=True))
         )
+        week_start = today - timedelta(days=today.weekday())
+        study_seconds = 0
+        for session in StudySession.objects.filter(
+            user=request.user, is_active=False, started_at__date__gte=week_start,
+            started_at__date__lte=today,
+        ).only("started_at", "ended_at", "paused_seconds"):
+            study_seconds += session.duration_seconds
         context.update({
             "today_tasks": today_tasks,
             "upcoming_homework": homework_queryset.filter(
@@ -86,6 +93,10 @@ def home(request):
             ).order_by("due", "-priority", "pk")[:5],
             "recent_notes": Notes.objects.filter(user=request.user, is_archived=False)
                 .order_by("-updated_at", "-pk")[:5],
+            "recent_resources": SavedResource.objects.filter(
+                user=request.user, last_accessed_at__isnull=False
+            ).order_by("-last_accessed_at", "-pk")[:5],
+            "weekly_study_minutes": study_seconds // 60,
             "important_deadlines": homework_queryset.filter(is_finished=False)
                 .order_by("due", "-priority", "pk")[:5],
             "completion_stats": {
@@ -1173,6 +1184,19 @@ def saved_resources(request):
     return render(request, "dashboard/saved_resources.html", {
         "resources": resources[:100], "collection": collection, "collections": collections,
     })
+
+
+@login_required
+def open_saved_resource(request, pk):
+    resource = get_object_or_404(SavedResource, pk=pk, user=request.user)
+    if not external_url(resource.url) or urlsplit(resource.url).scheme.lower() != "https":
+        return HttpResponseBadRequest("This saved resource URL is no longer allowed.")
+    SavedResource.objects.filter(pk=resource.pk, user=request.user).update(
+        last_accessed_at=timezone.now()
+    )
+    response = redirect(resource.url)
+    response["Referrer-Policy"] = "no-referrer"
+    return response
 
 
 @login_required

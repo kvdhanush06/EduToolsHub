@@ -18,7 +18,7 @@
     {% if resources %}<div class="list-group">
     {% for resource in resources %}<article class="list-group-item d-flex flex-wrap justify-content-between gap-3">
         <div><p class="small text-muted mb-1">{{ resource.get_provider_display }}{% if resource.collection %} · {{ resource.collection }}{% endif %}</p>
-            <h2 class="h5 mb-1"><a href="{{ resource.url }}" target="_blank" rel="noopener noreferrer">{{ resource.title }}</a></h2>
+            <h2 class="h5 mb-1"><a href="{% url 'open-saved-resource' resource.pk %}" target="_blank" rel="noopener noreferrer">{{ resource.title }}</a></h2>
             {% if resource.description %}<p class="mb-0">{{ resource.description }}</p>{% endif %}</div>
         <form method="post" action="{% url 'delete-saved-resource' resource.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" type="submit">Remove</button></form>
     </article>{% endfor %}
