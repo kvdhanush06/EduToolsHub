@@ -1,0 +1,11 @@
+{% extends 'dashboard/base.html' %}
+{% block title %}{{ quiz.title }} - EduToolsHub{% endblock title %}
+{% block content %}
+<main class="container py-4"><h1 class="h2">{{ quiz.title }}</h1>
+    {% if quiz.source_note %}<p class="text-muted">Source note: <a href="{% url 'notes-detail' quiz.source_note.pk %}">{{ quiz.source_note.title }}</a></p>{% endif %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="submission_key" value="{{ submission_key }}">
+    {% for question in questions %}<fieldset class="border rounded p-3 mb-3"><legend class="h5">{{ forloop.counter }}. {{ question.prompt }}</legend>
+        {% for choice in question.choices %}<div class="form-check"><input class="form-check-input" type="radio" name="question_{{ question.pk }}" id="answer-{{ question.pk }}-{{ forloop.counter0 }}" value="{{ forloop.counter0 }}" required><label class="form-check-label" for="answer-{{ question.pk }}-{{ forloop.counter0 }}">{{ choice }}</label></div>{% endfor %}
+    </fieldset>{% endfor %}<button class="btn btn-primary" type="submit">Submit answers</button></form>
+</main>
+{% endblock content %}

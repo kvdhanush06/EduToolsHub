@@ -1,0 +1,14 @@
+{% extends 'dashboard/base.html' %}
+{% block title %}Quiz results - EduToolsHub{% endblock title %}
+{% block content %}
+<main class="container py-4"><h1 class="h2">{{ quiz.title }} results</h1>
+    <p class="h4" aria-live="polite">Score: {{ attempt.score }} / {{ attempt.question_count }}</p>
+    <p class="text-muted">This score is checked against the quiz creator's saved answer key.</p>
+    {% for result in results %}<article class="border rounded p-3 mb-3"><h2 class="h5">{{ result.question.prompt }}</h2>
+        <p>Your answer: {{ result.selected }}{% if result.is_correct %} · Correct{% endif %}</p>
+        {% if not result.is_correct %}<p>Correct answer: {{ result.correct }}</p>{% endif %}
+        {% if result.question.explanation %}<p>{{ result.question.explanation }}</p>{% endif %}
+    </article>{% endfor %}
+    <a class="btn btn-outline-primary" href="{% url 'practice-quizzes' %}">Back to quizzes</a>
+</main>
+{% endblock content %}

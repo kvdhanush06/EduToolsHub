@@ -444,3 +444,60 @@ class FlashcardReview(models.Model):
         ordering = ["-reviewed_at", "-pk"]
         constraints = [models.UniqueConstraint(fields=["card", "submission_key"], name="dashboard_card_review_once")]
         indexes = [models.Index(fields=["card", "reviewed_at"], name="dashboard_card_review_time_idx")]
+
+
+class PracticeQuiz(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="practice_quizzes")
+    title = models.CharField(max_length=160)
+    source_note = models.ForeignKey(Notes, null=True, blank=True, on_delete=models.SET_NULL, related_name="practice_quizzes")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+
+
+class PracticeQuestion(models.Model):
+    quiz = models.ForeignKey(PracticeQuiz, on_delete=models.CASCADE, related_name="questions")
+    prompt = models.CharField(max_length=1000)
+    choices = models.JSONField()
+    correct_index = models.PositiveSmallIntegerField()
+    explanation = models.TextField(max_length=2000, blank=True, default="")
+
+    def clean(self):
+        super().clean()
+        if not isinstance(self.choices, list) or not 2 <= len(self.choices) <= 6:
+            raise ValidationError({"choices": "A question must have 2 to 6 choices."})
+        if any(not isinstance(choice, str) or not choice.strip() for choice in self.choices):
+            raise ValidationError({"choices": "Answer choices must be non-empty text."})
+        if len({choice.strip().casefold() for choice in self.choices}) != len(self.choices):
+            raise ValidationError({"choices": "Answer choices must be distinct."})
+        if self.correct_index >= len(self.choices):
+            raise ValidationError({"correct_index": "Correct answer must point to a listed choice."})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+
+class QuizAttempt(models.Model):
+    quiz = models.ForeignKey(PracticeQuiz, on_delete=models.CASCADE, related_name="attempts")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="quiz_attempts")
+    answers = models.JSONField(default=dict)
+    score = models.PositiveSmallIntegerField()
+    question_count = models.PositiveSmallIntegerField()
+    submission_key = models.CharField(max_length=32)
+    submitted_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-submitted_at", "-pk"]
+        constraints = [models.UniqueConstraint(fields=["quiz", "user", "submission_key"], name="dashboard_quiz_attempt_once")]
+        indexes = [models.Index(fields=["user", "submitted_at"], name="dashboard_quiz_attempt_idx")]
+
+    def clean(self):
+        super().clean()
+        if self.quiz_id and self.user_id and self.quiz.user_id != self.user_id:
+            raise ValidationError("Quiz attempt user must own the quiz.")
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)

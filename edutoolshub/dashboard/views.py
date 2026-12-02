@@ -1,6 +1,7 @@
 import calendar as month_calendar
 from datetime import date, datetime, time, timedelta, timezone as datetime_timezone
 import json
+import uuid
 from urllib.parse import urlsplit
 
 from django.contrib import messages
@@ -18,12 +19,12 @@ from django.utils import timezone
 from django.views import generic
 from django.views.decorators.http import require_http_methods, require_POST
 
-from .forms import (ConversationLengthForm, ConversationMassForm, FlashcardForm,
+from .forms import (ConversationLengthForm, ConversationMassForm, FlashcardForm, PracticeQuizForm,
                     AccountDeletionForm, CalendarEventForm, ConversionForm, DashboardForm, HomeWorkForm,
                     HomeworkStepForm, NotesForm, StudyGoalForm, StudySessionForm,
                     OnboardingForm, ToDoForm, TodoDependencyForm, TodoSubtaskForm,
                     UserPreferencesForm, UserRegistrationForm)
-from .models import CalendarEvent, Flashcard, FlashcardReview, HomeWork, HomeworkStep, Notes, Notification, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
+from .models import CalendarEvent, Flashcard, FlashcardReview, HomeWork, HomeworkStep, Notes, Notification, PracticeQuestion, PracticeQuiz, QuizAttempt, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
 from .markdown_service import render_markdown
 from .search_query import filter_all_tokens
 from .services import (convert_length, convert_mass, lookup_dictionary,
@@ -1111,6 +1112,16 @@ def data_export(request):
                          for review in card.reviews.all()]}
             for card in Flashcard.objects.filter(user=user).select_related("source_note").prefetch_related("reviews")
         ],
+        "quizzes": [
+            {"title": quiz.title, "source_note": quiz.source_note.title if quiz.source_note_id else None,
+             "questions": [{"prompt": question.prompt, "choices": question.choices,
+                            "correct_index": question.correct_index, "explanation": question.explanation}
+                           for question in quiz.questions.all()],
+             "attempts": [{"score": attempt.score, "question_count": attempt.question_count,
+                           "submitted_at": attempt.submitted_at.isoformat()}
+                          for attempt in quiz.attempts.filter(user=user)]}
+            for quiz in PracticeQuiz.objects.filter(user=user).select_related("source_note").prefetch_related("questions", "attempts")
+        ],
         "notes": [
             {
                 "title": item.title,
@@ -1303,6 +1314,67 @@ def archive_flashcard(request, pk):
     card.is_archived = True
     card.save(update_fields=["is_archived"])
     return redirect("flashcards")
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def practice_quizzes(request):
+    if request.method == "POST":
+        form = PracticeQuizForm(request.POST, user=request.user)
+        if form.is_valid():
+            with transaction.atomic():
+                quiz = PracticeQuiz.objects.create(
+                    user=request.user, title=form.cleaned_data["title"],
+                    source_note=form.cleaned_data["source_note"],
+                )
+                PracticeQuestion.objects.create(
+                    quiz=quiz, prompt=form.cleaned_data["prompt"],
+                    choices=form.cleaned_data["choices"],
+                    correct_index=form.cleaned_data["correct_index"] - 1,
+                    explanation=form.cleaned_data["explanation"],
+                )
+            return redirect("practice-quiz", pk=quiz.pk)
+    else:
+        form = PracticeQuizForm(user=request.user)
+    quizzes = PracticeQuiz.objects.filter(user=request.user).select_related("source_note").prefetch_related("questions")
+    return render(request, "dashboard/practice_quizzes.html", {"form": form, "quizzes": quizzes})
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def practice_quiz(request, pk):
+    quiz = get_object_or_404(PracticeQuiz.objects.prefetch_related("questions"), pk=pk, user=request.user)
+    questions = list(quiz.questions.all())
+    if request.method == "POST":
+        submission_key = request.POST.get("submission_key", "")
+        if len(submission_key) != 32 or not submission_key.isalnum():
+            return HttpResponseBadRequest("Invalid attempt submission key.")
+        answers, score = {}, 0
+        for question in questions:
+            value = request.POST.get(f"question_{question.pk}", "")
+            if not value.isdecimal() or int(value) not in range(len(question.choices)):
+                return HttpResponseBadRequest("Answer each question with a listed choice.")
+            answer = int(value)
+            answers[str(question.pk)] = answer
+            score += answer == question.correct_index
+        with transaction.atomic():
+            QuizAttempt.objects.get_or_create(
+                quiz=quiz, user=request.user, submission_key=submission_key,
+                defaults={"answers": answers, "score": score, "question_count": len(questions)},
+            )
+        attempt = QuizAttempt.objects.get(quiz=quiz, user=request.user, submission_key=submission_key)
+        return render(request, "dashboard/practice_quiz_result.html", {
+            "quiz": quiz, "attempt": attempt,
+            "results": [{
+                "question": question,
+                "selected": question.choices[attempt.answers[str(question.pk)]],
+                "correct": question.choices[question.correct_index],
+                "is_correct": attempt.answers[str(question.pk)] == question.correct_index,
+            } for question in questions],
+        })
+    return render(request, "dashboard/practice_quiz.html", {
+        "quiz": quiz, "questions": questions, "submission_key": uuid.uuid4().hex,
+    })
 
 
 @login_required
