@@ -20,7 +20,7 @@
                 {% for item in items %}
                 <li class="list-group-item">
                     {% if kind == "tasks" %}<a href="{% url 'edit-todo' item.pk %}">{{ item.title }}</a>
-                    {% elif kind == "homework" %}<a href="{% url 'edit-homework' item.pk %}">{{ item.title }}</a> <span class="text-muted">· {{ item.subject }}</span>
+                    {% elif kind == "homework" %}<a href="{% url 'edit-homework' item.pk %}">{{ item.title }}</a> <span class="text-muted">· {{ item.subject }}{% if item.course %} · {{ item.course }}{% endif %}</span>
                     {% elif kind == "notes" %}<a href="{% url 'notes-detail' item.pk %}">{{ item.title }}</a>
                     {% elif kind == "resources" %}{% load resource_tags %}{% with safe_url=item.url|external_url %}{% if safe_url %}<a href="{{ safe_url }}" target="_blank" rel="noopener">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}{% endwith %}{% if item.collection %} <span class="text-muted">· {{ item.collection }}</span>{% endif %}
                     {% elif kind == "events" %}<a href="{% url 'calendar-event-edit' item.pk %}">{{ item.title }}</a> <span class="text-muted">· {{ item.starts_at }}</span>{% endif %}

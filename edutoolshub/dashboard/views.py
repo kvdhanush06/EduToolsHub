@@ -312,7 +312,7 @@ def homework(request):
     query = request.GET.get("q", "")[:200]
     archived = request.GET.get("archived") == "1"
     queryset = HomeWork.objects.filter(user=request.user, is_archived=archived).order_by("pk")
-    queryset = filter_all_tokens(queryset, query, ("subject", "title", "description"))
+    queryset = filter_all_tokens(queryset, query, ("subject", "course", "title", "description"))
     page_obj = _page(request, queryset)
     homework_done = page_obj.paginator.count == 0
     context = {
@@ -374,7 +374,7 @@ def convert_homework_step(request, pk):
                 user=request.user,
                 title=step.title,
                 description=f"From homework: {step.homework.title}",
-                category=step.homework.subject,
+                category=step.homework.course or step.homework.subject,
                 due=step.homework.due,
                 priority=step.homework.priority,
                 estimated_minutes=step.homework.estimated_minutes,
@@ -1399,6 +1399,7 @@ def data_export(request):
         "homework": [
             {
                 "subject": item.subject,
+                "course": item.course,
                 "title": item.title,
                 "description": item.description,
                 "due": item.due.isoformat(),
@@ -1779,7 +1780,7 @@ def global_search(request):
             ).order_by("is_finished", "due", "pk")[:10]),
             "homework": list(filter_all_tokens(
                 HomeWork.objects.filter(user=request.user), query,
-                ("title", "description", "subject"),
+                ("title", "description", "subject", "course"),
             ).order_by("is_finished", "due", "pk")[:10]),
             "notes": list(filter_all_tokens(
                 Notes.objects.filter(user=request.user, is_archived=False), query,

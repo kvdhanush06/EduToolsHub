@@ -10,7 +10,7 @@ Homework - EduToolsHub
     <form method="get" class="mb-3" role="search">
         <label class="form-label" for="homework-query">Search homework</label>
         <div class="input-group">
-            <input class="form-control" id="homework-query" type="search" name="q" maxlength="200" value="{{ query }}" placeholder="Search subject, title and description">
+            <input class="form-control" id="homework-query" type="search" name="q" maxlength="200" value="{{ query }}" placeholder="Search subject, course, title and description">
             <button class="btn btn-outline-primary" type="submit">Search</button>
             {% if query %}<a class="btn btn-outline-secondary" href="{% url 'homework' %}">Clear</a>{% endif %}
         </div>
@@ -48,7 +48,7 @@ Homework - EduToolsHub
             <tr>
                 <th scope="row">{{ forloop.counter }}</th>
                 <td><input class="form-check-input" type="checkbox" form="bulk-homework-form" name="homework_ids" value="{{ homework.pk }}" aria-label="Select {{ homework.title }}"></td>
-                <td>{{ homework.subject }}</td>
+                <td>{{ homework.subject }}{% if homework.course %}<br><small class="text-muted">{{ homework.course }}</small>{% endif %}</td>
                 <td>{{ homework.title }}</td>
                 <td>{{ homework.description }}</td>
                 <td>{{ homework.due }}</td>

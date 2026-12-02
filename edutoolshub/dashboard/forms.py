@@ -171,9 +171,12 @@ class HomeWorkForm(forms.ModelForm):
         model = HomeWork
         widgets = {"due": DateTimeLocalInput()}
         fields = [
-            "subject", "title", "description", "due", "priority",
+            "subject", "course", "title", "description", "due", "priority",
             "estimated_minutes", "is_finished",
         ]
+
+    def clean_course(self):
+        return " ".join(self.cleaned_data.get("course", "").split())
 
 
 class DashboardForm(forms.Form):
