@@ -1,5 +1,5 @@
 import calendar as month_calendar
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone as datetime_timezone
 import json
 from urllib.parse import urlsplit
 
@@ -12,16 +12,17 @@ from django.core.paginator import Paginator
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.utils.decorators import method_decorator
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views import generic
 from django.views.decorators.http import require_http_methods, require_POST
 
 from .forms import (ConversationLengthForm, ConversationMassForm,
-                    ConversionForm, DashboardForm, HomeWorkForm,
+                    CalendarEventForm, ConversionForm, DashboardForm, HomeWorkForm,
                     HomeworkStepForm, NotesForm, StudySessionForm,
                     ToDoForm, TodoDependencyForm, TodoSubtaskForm,
                     UserPreferencesForm, UserRegistrationForm)
-from .models import HomeWork, HomeworkStep, Notes, SavedResource, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
+from .models import CalendarEvent, HomeWork, HomeworkStep, Notes, SavedResource, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
 from .markdown_service import render_markdown
 from .search_query import filter_all_tokens
 from .services import (convert_length, convert_mass, lookup_dictionary,
@@ -450,6 +451,13 @@ def todo_calendar(request):
     for task in due_tasks:
         local_date = timezone.localtime(task.due).date()
         task_by_day.setdefault(local_date, []).append(task)
+    event_by_day = {}
+    events = CalendarEvent.objects.filter(
+        user=request.user, starts_at__lt=end, ends_at__gte=start
+    ).order_by("starts_at", "pk")
+    for event in events:
+        local_date = timezone.localtime(event.starts_at).date()
+        event_by_day.setdefault(local_date, []).append(event)
 
     weeks = [
         [
@@ -457,6 +465,7 @@ def todo_calendar(request):
                 "date": day,
                 "in_month": day.month == first_day.month,
                 "tasks": task_by_day.get(day, []),
+                "events": event_by_day.get(day, []),
             }
             for day in week
         ]
@@ -470,8 +479,67 @@ def todo_calendar(request):
         "weeks": weeks,
         "previous_month": previous_month.strftime("%Y-%m"),
         "next_month": next_month.strftime("%Y-%m"),
+        "event_form": CalendarEventForm(user=request.user),
+        "calendar_events": events,
     }
     return render(request, "dashboard/todo_calendar.html", context)
+
+
+@login_required
+@require_POST
+def calendar_event_create(request):
+    form = CalendarEventForm(request.POST, user=request.user)
+    if form.is_valid():
+        event = form.save(commit=False)
+        event.user = request.user
+        event.save()
+        return redirect(f"{reverse('todo-calendar')}?month={timezone.localtime(event.starts_at).strftime('%Y-%m')}")
+    messages.error(request, "Please correct the event details.")
+    return render(request, "dashboard/calendar_events.html", {"form": form})
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def calendar_event_edit(request, pk):
+    event = get_object_or_404(CalendarEvent, pk=pk, user=request.user)
+    if request.method == "POST":
+        form = CalendarEventForm(request.POST, user=request.user, instance=event)
+        if form.is_valid():
+            saved = form.save()
+            return redirect(f"{reverse('todo-calendar')}?month={timezone.localtime(saved.starts_at).strftime('%Y-%m')}")
+    else:
+        form = CalendarEventForm(user=request.user, instance=event)
+    return render(request, "dashboard/calendar_events.html", {"form": form, "event": event})
+
+
+@login_required
+@require_POST
+def calendar_event_delete(request, pk):
+    event = get_object_or_404(CalendarEvent, pk=pk, user=request.user)
+    event.delete()
+    messages.success(request, "Calendar event deleted.")
+    return redirect("todo-calendar")
+
+
+@login_required
+def calendar_export(request):
+    def escape(value):
+        return str(value).replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
+
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//EduToolsHub//Academic Calendar//EN"]
+    for event in CalendarEvent.objects.filter(user=request.user).order_by("starts_at", "pk"):
+        start = timezone.localtime(event.starts_at).astimezone(datetime_timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        end = timezone.localtime(event.ends_at).astimezone(datetime_timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        lines.extend([
+            "BEGIN:VEVENT", f"UID:event-{event.pk}@edutoolshub", f"DTSTAMP:{timezone.now().astimezone(datetime_timezone.utc).strftime('%Y%m%dT%H%M%SZ')}",
+            f"DTSTART:{start}", f"DTEND:{end}", f"SUMMARY:{escape(event.title)}",
+            f"DESCRIPTION:{escape(event.description)}", f"CATEGORIES:{escape(event.category)}", "END:VEVENT",
+        ])
+    lines.append("END:VCALENDAR")
+    response = HttpResponse("\r\n".join(lines) + "\r\n", content_type="text/calendar; charset=utf-8")
+    response["Content-Disposition"] = 'attachment; filename="edutoolshub-calendar.ics"'
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @login_required
@@ -969,6 +1037,18 @@ def data_export(request):
                 "created_at": item.created_at.isoformat(),
             }
             for item in SavedResource.objects.filter(user=user).order_by("pk")
+        ],
+        "calendar_events": [
+            {
+                "title": item.title,
+                "description": item.description,
+                "category": item.category,
+                "starts_at": item.starts_at.isoformat(),
+                "ends_at": item.ends_at.isoformat(),
+                "is_all_day": item.is_all_day,
+                "recurrence": item.recurrence,
+            }
+            for item in CalendarEvent.objects.filter(user=user).order_by("pk")
         ],
     }
     response = HttpResponse(

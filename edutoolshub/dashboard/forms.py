@@ -2,7 +2,7 @@ from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 
-from .models import HomeWork, HomeworkStep, Notes, StudySession, Todo, TodoSubtask, UserPreferences
+from .models import CalendarEvent, HomeWork, HomeworkStep, Notes, StudySession, Todo, TodoSubtask, UserPreferences
 
 
 class NotesForm(forms.ModelForm):
@@ -38,6 +38,37 @@ class StudySessionForm(forms.ModelForm):
         self.fields["task"].queryset = Todo.objects.filter(
             user=user, is_archived=False, is_finished=False
         ).order_by("title", "pk")
+
+
+class CalendarEventForm(forms.ModelForm):
+    starts_at = forms.DateTimeField(
+        input_formats=["%Y-%m-%dT%H:%M"],
+        widget=forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
+    )
+    ends_at = forms.DateTimeField(
+        input_formats=["%Y-%m-%dT%H:%M"],
+        widget=forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
+    )
+
+    class Meta:
+        model = CalendarEvent
+        fields = ["title", "description", "category", "starts_at", "ends_at", "is_all_day", "recurrence"]
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+        self.fields["recurrence"].required = False
+        self.fields["recurrence"].initial = "none"
+
+    def clean_recurrence(self):
+        return self.cleaned_data.get("recurrence") or "none"
+
+    def clean(self):
+        cleaned = super().clean()
+        start, end = cleaned.get("starts_at"), cleaned.get("ends_at")
+        if start and end and end <= start:
+            self.add_error("ends_at", "The event end must be after its start.")
+        return cleaned
 
 
 class DateInput(forms.DateInput):

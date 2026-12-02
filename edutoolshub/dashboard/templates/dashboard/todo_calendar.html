@@ -5,15 +5,22 @@
 {% block content %}
 <main class="container py-4">
     <a href="{% url 'todo' %}" class="btn btn-link px-0">Back to tasks</a>
-    <h1 class="h2">Task calendar</h1>
+    <h1 class="h2">Academic calendar</h1>
+    <details class="card mb-3"><summary class="card-header">Add a class, exam, or event</summary>
+        <div class="card-body"><form method="post" action="{% url 'calendar-event-create' %}" class="row g-3" novalidate>
+            {% csrf_token %}
+            {% for field in event_form %}<div class="col-12 col-md-6">{{ field.label_tag }}{{ field }}{% if field.errors %}<div class="invalid-feedback d-block">{{ field.errors|join:", " }}</div>{% endif %}</div>{% endfor %}
+            <div class="col-12"><button class="btn btn-primary" type="submit">Add event</button></div>
+        </form></div>
+    </details>
     <nav class="d-flex align-items-center justify-content-between mb-3" aria-label="Calendar month navigation">
         <a class="btn btn-outline-secondary" href="?month={{ previous_month }}" aria-label="Previous month">Previous</a>
         <h2 class="h4 mb-0" aria-live="polite">{{ month_title }}</h2>
-        <a class="btn btn-outline-secondary" href="?month={{ next_month }}" aria-label="Next month">Next</a>
+        <div class="d-flex gap-2"><a class="btn btn-outline-secondary" href="{% url 'calendar-export' %}">Export ICS</a><a class="btn btn-outline-secondary" href="?month={{ next_month }}" aria-label="Next month">Next</a></div>
     </nav>
     <div class="table-responsive">
         <table class="table table-bordered align-top">
-            <caption class="visually-hidden">Tasks with due dates in {{ month_title }}</caption>
+                    <caption class="visually-hidden">Academic events and task deadlines in {{ month_title }}</caption>
             <thead>
                 <tr>
                     <th scope="col">Monday</th><th scope="col">Tuesday</th>
@@ -38,6 +45,10 @@
                             {% endfor %}
                         </ul>
                         {% else %}<span class="visually-hidden">No tasks due</span>{% endif %}
+                        {% if day.events %}<ul class="list-unstyled mb-0 border-top mt-2 pt-2" aria-label="Calendar events">
+                            {% for event in day.events %}<li class="mb-2"><a href="{% url 'calendar-event-edit' event.pk %}"><strong>{{ event.title }}</strong></a><small class="d-block">{{ event.get_category_display }}{% if not event.is_all_day %} · {{ event.starts_at|date:"g:i A" }}{% endif %}</small>
+                                <form method="post" action="{% url 'calendar-event-delete' event.pk %}">{% csrf_token %}<button class="btn btn-sm btn-link text-danger p-0" type="submit">Delete event</button></form></li>{% endfor %}
+                        </ul>{% endif %}
                     </td>
                     {% endfor %}
                 </tr>

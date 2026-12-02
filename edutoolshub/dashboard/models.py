@@ -290,3 +290,42 @@ class SavedResource(models.Model):
         indexes = [
             models.Index(fields=["user", "collection"], name="dashboard_res_collection_idx")
         ]
+
+
+class CalendarEvent(models.Model):
+    CATEGORY_CHOICES = [
+        ("class", "Class"),
+        ("exam", "Exam"),
+        ("assignment", "Assignment"),
+        ("personal", "Personal"),
+        ("other", "Other"),
+    ]
+    RECURRENCE_CHOICES = [
+        ("none", "Does not repeat"),
+        ("weekly", "Weekly"),
+        ("monthly", "Monthly"),
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="calendar_events")
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True, default="")
+    category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default="other")
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
+    is_all_day = models.BooleanField(default=False)
+    recurrence = models.CharField(max_length=10, choices=RECURRENCE_CHOICES, default="none")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["starts_at", "pk"]
+        indexes = [
+            models.Index(fields=["user", "starts_at"], name="dashboard_event_user_start_idx")
+        ]
+        constraints = [
+            models.CheckConstraint(condition=Q(ends_at__gt=F("starts_at")), name="dashboard_event_end_after_start")
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.starts_at and self.ends_at and self.ends_at <= self.starts_at:
+            raise ValidationError({"ends_at": "The event end must be after its start."})
