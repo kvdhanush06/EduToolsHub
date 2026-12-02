@@ -5,7 +5,7 @@ import json
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import F, Max
+from django.db.models import Count, F, Max, Q
 from django.db.models.functions import Lower
 from django.core.paginator import Paginator
 from django.http import HttpResponse, HttpResponseBadRequest
@@ -53,6 +53,45 @@ def home(request):
     context = {
         "username": request.user.username if request.user.is_authenticated else None
     }
+    if request.user.is_authenticated:
+        today = timezone.localdate()
+        task_queryset = Todo.objects.filter(user=request.user, is_archived=False)
+        homework_queryset = HomeWork.objects.filter(user=request.user)
+        today_tasks = task_queryset.filter(is_finished=False).filter(
+            Q(due__date=today) | Q(due__isnull=True)
+        ).order_by("due", "-priority", "pk")[:8]
+        task_counts = task_queryset.aggregate(
+            total=Count("pk"), done=Count("pk", filter=Q(is_finished=True))
+        )
+        homework_counts = homework_queryset.aggregate(
+            total=Count("pk"), done=Count("pk", filter=Q(is_finished=True))
+        )
+        context.update({
+            "today_tasks": today_tasks,
+            "upcoming_homework": homework_queryset.filter(
+                is_finished=False, due__date__gte=today
+            ).order_by("due", "-priority", "pk")[:5],
+            "overdue_homework": homework_queryset.filter(
+                is_finished=False, due__date__lt=today
+            ).order_by("due", "-priority", "pk")[:5],
+            "recent_notes": Notes.objects.filter(user=request.user, is_archived=False)
+                .order_by("-updated_at", "-pk")[:5],
+            "important_deadlines": homework_queryset.filter(is_finished=False)
+                .order_by("due", "-priority", "pk")[:5],
+            "completion_stats": {
+                "tasks_done": task_counts["done"],
+                "tasks_total": task_counts["total"],
+                "homework_done": homework_counts["done"],
+                "homework_total": homework_counts["total"],
+                "tasks_percent": round(task_counts["done"] * 100 / task_counts["total"])
+                if task_counts["total"] else 0,
+                "homework_percent": round(homework_counts["done"] * 100 / homework_counts["total"])
+                if homework_counts["total"] else 0,
+                "open_deadlines": homework_queryset.filter(
+                    is_finished=False, due__date__gte=today
+                ).count(),
+            },
+        })
     return render(request, "dashboard/home.html", context)
 
 
