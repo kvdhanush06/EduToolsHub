@@ -262,13 +262,7 @@ def edit_note(request, pk):
             note = get_object_or_404(
                 Notes.objects.select_for_update(), id=pk, user=request.user
             )
-            previous_version = {
-                "title": note.title,
-                "description": note.description,
-                "category": note.category,
-                "tags": note.tags,
-                "folder_name": note.folder.name if note.folder_id else "",
-            }
+            previous_version = _note_revision_values(note)
             form = NotesForm(request.POST, instance=note, user=request.user)
             if form.is_valid():
                 if form.has_changed():
@@ -281,6 +275,47 @@ def edit_note(request, pk):
     else:
         form = NotesForm(instance=note, user=request.user)
     return render(request, "dashboard/note_edit.html", {"form": form, "note": note})
+
+
+def _note_revision_values(note):
+    return {
+        "title": note.title,
+        "description": note.description,
+        "category": note.category,
+        "tags": note.tags,
+        "folder_name": note.folder.name if note.folder_id else "",
+    }
+
+
+@login_required
+@require_POST
+def restore_note_revision(request, pk, revision_pk):
+    with transaction.atomic():
+        note = get_object_or_404(
+            Notes.objects.select_for_update(), pk=pk, user=request.user
+        )
+        revision = get_object_or_404(NoteRevision, pk=revision_pk, note=note)
+        restored_folder = NoteFolder.objects.filter(
+            user=request.user, name=revision.folder_name
+        ).first() if revision.folder_name else None
+        current_version = _note_revision_values(note)
+        restored_version = {
+            "title": revision.title,
+            "description": revision.description,
+            "category": revision.category,
+            "tags": revision.tags,
+            "folder_name": revision.folder_name,
+        }
+        if current_version != restored_version:
+            NoteRevision.objects.create(note=note, **current_version)
+            note.title = revision.title
+            note.description = revision.description
+            note.category = revision.category
+            note.tags = revision.tags
+            note.folder = restored_folder
+            note.save()
+    messages.success(request, "Earlier note version restored. The previous version is kept in history.")
+    return redirect("notes-detail", pk=note.pk)
 
 
 @method_decorator(login_required, name="dispatch")

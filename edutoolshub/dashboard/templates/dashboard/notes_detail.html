@@ -28,6 +28,7 @@
                         <div class="d-flex flex-wrap justify-content-between gap-2"><strong>{{ revision.title }}</strong><time class="small text-muted" datetime="{{ revision.created_at|date:'c' }}">{{ revision.created_at }}</time></div>
                         <pre class="mt-2 mb-0 text-wrap">{{ revision.description }}</pre>
                         {% if revision.category or revision.tags or revision.folder_name %}<p class="small text-muted mb-0 mt-2">{% if revision.category %}{{ revision.category }}{% endif %}{% if revision.tags %}{% if revision.category %} · {% endif %}{{ revision.tags }}{% endif %}{% if revision.folder_name %} · {{ revision.folder_name }}{% endif %}</p>{% endif %}
+                        <form method="post" action="{% url 'restore-note-revision' note.pk revision.pk %}" class="mt-2">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary" type="submit">Restore this version</button></form>
                     </li>{% endfor %}</ol>{% else %}<p class="text-muted">Edits to this note will appear here.</p>{% endif %}
                 </section>
             </div>
