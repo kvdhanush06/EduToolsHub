@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
+from pathlib import Path
 
 from .models import CalendarEvent, Flashcard, HomeWork, HomeworkStep, NoteFolder, Notes, StudyGoal, StudySession, Todo, TodoSubtask, UserPreferences
 
@@ -57,6 +58,46 @@ class NotesForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields["folder"].required = False
         self.fields["folder"].queryset = NoteFolder.objects.filter(user=user) if user else NoteFolder.objects.none()
+
+
+MAX_NOTE_ATTACHMENT_BYTES = 10 * 1024 * 1024
+NOTE_ATTACHMENT_TYPES = {
+    ".pdf": ("application/pdf", lambda header: header.startswith(b"%PDF-")),
+    ".png": ("image/png", lambda header: header.startswith(b"\x89PNG\r\n\x1a\n")),
+    ".jpg": ("image/jpeg", lambda header: header.startswith(b"\xff\xd8\xff")),
+    ".jpeg": ("image/jpeg", lambda header: header.startswith(b"\xff\xd8\xff")),
+    ".webp": ("image/webp", lambda header: len(header) >= 12 and header[:4] == b"RIFF" and header[8:12] == b"WEBP"),
+    ".txt": ("text/plain; charset=utf-8", lambda header: b"\x00" not in header),
+}
+
+
+class NoteAttachmentForm(forms.Form):
+    file = forms.FileField()
+
+    def clean_file(self):
+        upload = self.cleaned_data["file"]
+        if upload.size > MAX_NOTE_ATTACHMENT_BYTES:
+            raise forms.ValidationError("Attachments must be 10 MB or smaller.")
+        extension = Path(upload.name).suffix.lower()
+        file_type = NOTE_ATTACHMENT_TYPES.get(extension)
+        if file_type is None:
+            raise forms.ValidationError("Use a PDF, PNG, JPEG, WebP, or UTF-8 text file.")
+        header = upload.read(32)
+        upload.seek(0)
+        content_type, signature_check = file_type
+        if not signature_check(header):
+            raise forms.ValidationError("The file contents do not match its extension.")
+        if extension == ".txt":
+            content = upload.read(MAX_NOTE_ATTACHMENT_BYTES + 1)
+            upload.seek(0)
+            try:
+                content.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise forms.ValidationError("Text attachments must use UTF-8 encoding.") from exc
+            if b"\x00" in content:
+                raise forms.ValidationError("Text attachments cannot contain binary data.")
+        self.cleaned_data["content_type"] = content_type
+        return upload
 
 
 class NoteFolderForm(forms.ModelForm):

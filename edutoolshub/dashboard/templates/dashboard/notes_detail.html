@@ -22,6 +22,18 @@
                     {% if available_notes %}<form method="post" action="{% url 'link-note' note.pk %}" class="d-flex gap-2 align-items-end">{% csrf_token %}<input type="hidden" name="action" value="link"><div><label class="form-label" for="related-note-select">Link another note</label><select class="form-select" id="related-note-select" name="target_note" required>{% for candidate in available_notes %}<option value="{{ candidate.pk }}">{{ candidate.title }}</option>{% endfor %}</select></div><button class="btn btn-outline-primary" type="submit">Add link</button></form>{% endif %}
                 </section>
                 <hr>
+                <section aria-labelledby="note-attachments-heading">
+                    <h3 class="h5" id="note-attachments-heading">Attachments</h3>
+                    {% if attachments %}<ul class="list-group mb-3">{% for attachment in attachments %}<li class="list-group-item d-flex flex-wrap justify-content-between gap-2 align-items-center">
+                        <div><a href="{% url 'download-note-attachment' attachment.pk %}">{{ attachment.original_name }}</a><span class="small text-muted"> · {{ attachment.get_content_type_display|default:attachment.content_type }} · {{ attachment.size|filesizeformat }}</span></div>
+                        <form method="post" action="{% url 'delete-note-attachment' attachment.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" type="submit">Remove</button></form>
+                    </li>{% endfor %}</ul>{% else %}<p class="text-muted">No attachments yet.</p>{% endif %}
+                    <form method="post" enctype="multipart/form-data" action="{% url 'upload-note-attachment' note.pk %}" class="d-flex flex-wrap gap-2 align-items-end">
+                        {% csrf_token %}<div>{{ attachment_form.file.label_tag }}{{ attachment_form.file }}<div class="form-text">PDF, PNG, JPEG, WebP, or UTF-8 text. Maximum 10 MB.</div></div>
+                        <button class="btn btn-outline-primary" type="submit">Add attachment</button>
+                    </form>
+                </section>
+                <hr>
                 <section aria-labelledby="note-revisions-heading">
                     <h3 class="h5" id="note-revisions-heading">Revision history</h3>
                     {% if revision_history %}<ol class="list-group list-group-numbered">{% for revision in revision_history %}<li class="list-group-item">

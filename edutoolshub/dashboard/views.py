@@ -3,6 +3,7 @@ import copy
 from datetime import date, datetime, time, timedelta, timezone as datetime_timezone
 import json
 import uuid
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from django.conf import settings
@@ -14,7 +15,7 @@ from django.db.models import Count, F, Max, Q
 from django.db.models.functions import Lower
 from django.db.models.functions import TruncDate
 from django.core.paginator import Paginator
-from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
+from django.http import FileResponse, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.utils.decorators import method_decorator
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -22,12 +23,12 @@ from django.utils import timezone
 from django.views import generic
 from django.views.decorators.http import require_http_methods, require_POST
 
-from .forms import (CalendarImportForm, ConversationLengthForm, ConversationMassForm, FlashcardForm, NoteFolderForm, PracticeQuizForm,
+from .forms import (CalendarImportForm, ConversationLengthForm, ConversationMassForm, FlashcardForm, NoteAttachmentForm, NoteFolderForm, PracticeQuizForm,
                     AccountDeletionForm, CalendarEventForm, ConversionForm, DashboardForm, HomeWorkForm,
                     HomeworkStepForm, NotesForm, StudyGoalForm, StudySessionForm,
                     OnboardingForm, ToDoForm, TodoDependencyForm, TodoSubtaskForm,
                     UserPreferencesForm, UserRegistrationForm)
-from .models import CalendarEvent, Flashcard, FlashcardReview, HomeWork, HomeworkStep, NoteFolder, NoteLink, Notes, NoteRevision, Notification, PracticeQuestion, PracticeQuiz, QuizAttempt, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
+from .models import CalendarEvent, Flashcard, FlashcardReview, HomeWork, HomeworkStep, NoteAttachment, NoteFolder, NoteLink, Notes, NoteRevision, Notification, PracticeQuestion, PracticeQuiz, QuizAttempt, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
 from .markdown_service import render_markdown
 from .calendar_recurrence import event_occurrences
 from .ics_import import MAX_ICS_BYTES, parse_ics_events
@@ -283,6 +284,61 @@ def notes_preview(request):
     return JsonResponse({"html": render_markdown(request.POST.get("content", ""))})
 
 
+@login_required
+@require_POST
+def upload_note_attachment(request, pk):
+    note = get_object_or_404(Notes, pk=pk, user=request.user)
+    form = NoteAttachmentForm(request.POST, request.FILES)
+    if not form.is_valid():
+        for error in form.errors.get("file", []):
+            messages.error(request, str(error))
+        return redirect("notes-detail", pk=note.pk)
+    upload = form.cleaned_data["file"]
+    original_name = Path(upload.name).name
+    original_name = "".join(
+        character if character >= " " and character not in "\x7f\\/" else "_"
+        for character in original_name
+    )[:255]
+    attachment = NoteAttachment(
+        note=note, file=upload, original_name=original_name,
+        content_type=form.cleaned_data["content_type"], size=upload.size,
+    )
+    attachment.save()
+    messages.success(request, "Attachment added to this note.")
+    return redirect("notes-detail", pk=note.pk)
+
+
+@login_required
+def download_note_attachment(request, pk):
+    attachment = get_object_or_404(
+        NoteAttachment.objects.select_related("note"), pk=pk, note__user=request.user
+    )
+    safe_name = "".join(
+        character if character >= " " and character not in "\x7f\\/" else "_"
+        for character in Path(attachment.original_name).name
+    )[:255] or "attachment"
+    response = FileResponse(
+        attachment.file.open("rb"), as_attachment=True, filename=safe_name,
+        content_type=attachment.content_type,
+    )
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+@login_required
+@require_POST
+def delete_note_attachment(request, pk):
+    attachment = get_object_or_404(
+        NoteAttachment.objects.select_related("note"), pk=pk, note__user=request.user
+    )
+    note_pk = attachment.note_id
+    attachment.delete()
+    messages.success(request, "Attachment removed.")
+    return redirect("notes-detail", pk=note_pk)
+
+
 def _note_revision_values(note):
     return {
         "title": note.title,
@@ -336,6 +392,8 @@ class NotesDetailView(generic.DetailView):
         context = super().get_context_data(**kwargs)
         context["rendered_content"] = render_markdown(self.object.description)
         context["revision_history"] = self.object.revisions.all()[:20]
+        context["attachments"] = self.object.attachments.all()
+        context["attachment_form"] = NoteAttachmentForm()
         links = NoteLink.objects.filter(user=self.request.user, source=self.object).select_related("target")
         context["related_notes"] = links
         context["available_notes"] = Notes.objects.filter(

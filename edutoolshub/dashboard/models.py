@@ -1,8 +1,13 @@
 from django.contrib.auth.models import User
+from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.core.files.storage import FileSystemStorage
+from django.db import models, transaction
 from django.db.models import F, Q
+from django.db.models.signals import post_delete
 from django.utils import timezone
+from pathlib import Path
+from uuid import uuid4
 
 PRIORITY_CHOICES = [
     (1, "Low"),
@@ -93,6 +98,54 @@ class Notes(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class PrivateNoteStorage(FileSystemStorage):
+    def __init__(self, *args, **kwargs):
+        # Do not freeze PRIVATE_MEDIA_ROOT when this module is imported.
+        kwargs.pop("location", None)
+        super().__init__(*args, location=None, **kwargs)
+
+    @property
+    def location(self):
+        return str(Path(settings.PRIVATE_MEDIA_ROOT).resolve())
+
+    @location.setter
+    def location(self, value):
+        # Django initializes storage during model import; resolve the configured
+        # private root dynamically so test/deployment overrides are respected.
+        self._location = value
+
+
+def note_attachment_upload_path(instance, filename):
+    extension = Path(filename).suffix.lower()
+    return f"notes/{instance.note.user_id}/{instance.note_id}/{uuid4().hex}{extension}"
+
+
+private_note_storage = PrivateNoteStorage(base_url="/_private_files/")
+
+
+class NoteAttachment(models.Model):
+    note = models.ForeignKey(Notes, on_delete=models.CASCADE, related_name="attachments")
+    file = models.FileField(upload_to=note_attachment_upload_path, storage=private_note_storage)
+    original_name = models.CharField(max_length=255)
+    content_type = models.CharField(max_length=80)
+    size = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+        indexes = [models.Index(fields=["note", "created_at"], name="dashboard_note_file_idx")]
+
+
+def _delete_note_attachment_file(sender, instance, **kwargs):
+    name = instance.file.name
+    storage = instance.file.storage
+    if name:
+        transaction.on_commit(lambda: storage.delete(name))
+
+
+post_delete.connect(_delete_note_attachment_file, sender=NoteAttachment, dispatch_uid="delete_private_note_attachment")
 
 
 class NoteRevision(models.Model):
