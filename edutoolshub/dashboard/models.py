@@ -133,6 +133,11 @@ class HomeWork(models.Model):
     due = models.DateTimeField()
     priority = models.PositiveSmallIntegerField(choices=PRIORITY_CHOICES, default=2)
     estimated_minutes = models.PositiveIntegerField(default=15)
+    recurrence = models.CharField(max_length=10, choices=RECURRENCE_CHOICES, default="none")
+    recurrence_source = models.OneToOneField(
+        "self", null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="generated_occurrence",
+    )
     is_finished = models.BooleanField(default=False)
     is_archived = models.BooleanField(default=False)
 
@@ -142,6 +147,13 @@ class HomeWork(models.Model):
             models.Index(
                 fields=["user", "is_finished", "due"],
                 name="dashboard_hw_user_done_due_idx",
+            ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(recurrence__in=["none", "daily", "weekly", "monthly"])
+                & (Q(recurrence="none") | Q(due__isnull=False)),
+                name="dashboard_hw_recurrence_due",
             ),
         ]
 

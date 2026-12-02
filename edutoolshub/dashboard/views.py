@@ -301,7 +301,10 @@ def homework(request):
         if form.is_valid():
             hw = form.save(commit=False)
             hw.user = request.user
-            hw.save()
+            with transaction.atomic():
+                hw.save()
+                if hw.is_finished:
+                    _ensure_homework_successor(hw)
             messages.success(request, "Homework added successfully")
             return redirect("homework")
         else:
@@ -388,13 +391,38 @@ def convert_homework_step(request, pk):
 @login_required
 @require_POST
 def update_homework(request, pk=None):
-    homework = get_object_or_404(HomeWork, id=pk, user=request.user)
-    is_finished = _requested_completion_state(request, homework)
-    if is_finished is None:
-        return HttpResponseBadRequest("is_finished must be 0 or 1.")
-    homework.is_finished = is_finished
-    homework.save()
+    with transaction.atomic():
+        homework = get_object_or_404(
+            HomeWork.objects.select_for_update(), id=pk, user=request.user
+        )
+        is_finished = _requested_completion_state(request, homework)
+        if is_finished is None:
+            return HttpResponseBadRequest("is_finished must be 0 or 1.")
+        homework.is_finished = is_finished
+        homework.save(update_fields=["is_finished"])
+        if is_finished:
+            _ensure_homework_successor(homework)
     return redirect("homework")
+
+
+def _ensure_homework_successor(homework):
+    if homework.recurrence == "none" or homework.due is None:
+        return None
+    successor, _created = HomeWork.objects.get_or_create(
+        recurrence_source=homework,
+        defaults={
+            "user": homework.user,
+            "subject": homework.subject,
+            "course": homework.course,
+            "title": homework.title,
+            "description": homework.description,
+            "due": next_due_datetime(homework.due, homework.recurrence),
+            "priority": homework.priority,
+            "estimated_minutes": homework.estimated_minutes,
+            "recurrence": homework.recurrence,
+        },
+    )
+    return successor
 
 
 @login_required
@@ -425,8 +453,14 @@ def bulk_homework(request):
     with transaction.atomic():
         if action in {"archive", "restore"}:
             owned.update(is_archived=(action == "archive"))
+        elif action == "complete":
+            for homework in owned.select_for_update().order_by("pk"):
+                if not homework.is_finished:
+                    homework.is_finished = True
+                    homework.save(update_fields=["is_finished"])
+                _ensure_homework_successor(homework)
         else:
-            owned.update(is_finished=(action == "complete"))
+            owned.update(is_finished=False)
     messages.success(request, "Selected assignments updated.")
     return redirect("homework")
 
@@ -442,14 +476,21 @@ def delete_homework(request, pk=None):
 @login_required
 @require_http_methods(["GET", "POST"])
 def edit_homework(request, pk):
-    homework = get_object_or_404(HomeWork, id=pk, user=request.user)
     if request.method == "POST":
-        form = HomeWorkForm(request.POST, instance=homework)
-        if form.is_valid():
-            form.save()
-            messages.success(request, "Homework updated successfully")
-            return redirect("homework")
+        with transaction.atomic():
+            homework = get_object_or_404(
+                HomeWork.objects.select_for_update(), id=pk, user=request.user
+            )
+            was_finished = homework.is_finished
+            form = HomeWorkForm(request.POST, instance=homework)
+            if form.is_valid():
+                homework = form.save()
+                if homework.is_finished and (not was_finished or homework.recurrence != "none"):
+                    _ensure_homework_successor(homework)
+                messages.success(request, "Homework updated successfully")
+                return redirect("homework")
     else:
+        homework = get_object_or_404(HomeWork, id=pk, user=request.user)
         form = HomeWorkForm(instance=homework)
     return render(request, "dashboard/task_edit.html", {
         "form": form,
@@ -1403,6 +1444,7 @@ def data_export(request):
                 "title": item.title,
                 "description": item.description,
                 "due": item.due.isoformat(),
+                "recurrence": item.recurrence,
                 "priority": item.priority,
                 "estimated_minutes": item.estimated_minutes,
                 "is_finished": item.is_finished,

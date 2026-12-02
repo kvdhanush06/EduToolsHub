@@ -36,6 +36,7 @@ Homework - EduToolsHub
                 <th scope="col">Title</th>
                 <th scope="col">Description</th>
                 <th scope="col">Due</th>
+                <th scope="col">Repeats</th>
                 <th scope="col">Priority</th>
                 <th scope="col">Estimated time</th>
                 <th scope="col">Requirements</th>
@@ -52,6 +53,7 @@ Homework - EduToolsHub
                 <td>{{ homework.title }}</td>
                 <td>{{ homework.description }}</td>
                 <td>{{ homework.due }}</td>
+                <td>{{ homework.get_recurrence_display }}</td>
                 <td>{{ homework.get_priority_display }}</td>
                 <td>{{ homework.estimated_minutes }} min</td>
                 <td><a class="btn btn-sm btn-outline-secondary" href="{% url 'homework-steps' homework.pk %}">Break down</a></td>

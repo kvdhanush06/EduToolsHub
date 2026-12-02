@@ -171,12 +171,26 @@ class HomeWorkForm(forms.ModelForm):
         model = HomeWork
         widgets = {"due": DateTimeLocalInput()}
         fields = [
-            "subject", "course", "title", "description", "due", "priority",
+            "subject", "course", "title", "description", "due", "recurrence", "priority",
             "estimated_minutes", "is_finished",
         ]
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["recurrence"].required = False
+        self.fields["recurrence"].initial = self.instance.recurrence if self.instance.pk else "none"
+
+    def clean_recurrence(self):
+        return self.cleaned_data.get("recurrence") or "none"
+
     def clean_course(self):
         return " ".join(self.cleaned_data.get("course", "").split())
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("recurrence", "none") != "none" and not cleaned.get("due"):
+            self.add_error("due", "A recurring assignment needs a due date.")
+        return cleaned
 
 
 class DashboardForm(forms.Form):
