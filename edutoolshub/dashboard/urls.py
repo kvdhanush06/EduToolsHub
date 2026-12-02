@@ -11,6 +11,7 @@ urlpatterns = [
     path("account/delete/", views.account_delete, name="account-delete"),
     path("notifications/", views.notification_list, name="notifications"),
     path("notifications/<int:pk>/read/", views.notification_read, name="notification-read"),
+    path("onboarding/", views.onboarding, name="onboarding"),
     path("study/", views.study_mode, name="study-mode"),
     path("study/goal/", views.study_goal_update, name="study-goal"),
     path("study/start/", views.study_start, name="study-start"),

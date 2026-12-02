@@ -19,7 +19,8 @@ class UserPreferencesForm(forms.ModelForm):
         model = UserPreferences
         fields = [
             "timezone", "theme", "task_reminders", "homework_reminders",
-            "exam_reminders", "reminder_minutes",
+            "exam_reminders", "reminder_minutes", "academic_level", "subjects",
+            "preferred_study_start", "preferred_study_end",
         ]
 
     def __init__(self, *args, **kwargs):
@@ -222,3 +223,37 @@ class UserRegistrationForm(UserCreationForm):
     class Meta:
         model = User
         fields = ["username", "password1", "password2"]
+
+
+class OnboardingForm(forms.Form):
+    academic_level = forms.ChoiceField(choices=UserPreferences.ACADEMIC_LEVEL_CHOICES, required=False)
+    subjects = forms.CharField(max_length=500, required=False, help_text="Separate subjects with commas.")
+    preferred_study_start = forms.TimeField(required=False, widget=forms.TimeInput(attrs={"type": "time"}))
+    preferred_study_end = forms.TimeField(required=False, widget=forms.TimeInput(attrs={"type": "time"}))
+    timezone = forms.ChoiceField(choices=[])
+    theme = forms.ChoiceField(choices=UserPreferences.THEME_CHOICES)
+    task_reminders = forms.BooleanField(required=False, initial=True)
+    homework_reminders = forms.BooleanField(required=False, initial=True)
+    exam_reminders = forms.BooleanField(required=False, initial=True)
+    reminder_minutes = forms.IntegerField(min_value=5, max_value=10080, initial=60)
+    daily_minutes = forms.IntegerField(min_value=1, max_value=1440, initial=60)
+    weekly_minutes = forms.IntegerField(min_value=1, max_value=10080, initial=300)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from zoneinfo import available_timezones
+
+        zones = sorted(available_timezones())
+        self.fields["timezone"].choices = [(zone, zone) for zone in zones]
+
+    def clean_subjects(self):
+        parts = []
+        seen = set()
+        for raw in self.cleaned_data.get("subjects", "").split(","):
+            subject = " ".join(raw.split())[:60]
+            if subject and subject.casefold() not in seen:
+                parts.append(subject)
+                seen.add(subject.casefold())
+        if len(parts) > 20:
+            raise forms.ValidationError("Enter no more than 20 subjects.")
+        return ", ".join(parts)

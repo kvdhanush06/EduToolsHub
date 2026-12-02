@@ -207,6 +207,13 @@ class HomeworkStep(models.Model):
 
 
 class UserPreferences(models.Model):
+    ACADEMIC_LEVEL_CHOICES = [
+        ("", "Not set"),
+        ("school", "School"),
+        ("college", "College"),
+        ("university", "University"),
+        ("other", "Other"),
+    ]
     THEME_CHOICES = [
         ("system", "System"),
         ("light", "Light"),
@@ -222,6 +229,11 @@ class UserPreferences(models.Model):
     homework_reminders = models.BooleanField(default=True)
     exam_reminders = models.BooleanField(default=True)
     reminder_minutes = models.PositiveSmallIntegerField(default=60)
+    academic_level = models.CharField(max_length=20, choices=ACADEMIC_LEVEL_CHOICES, blank=True, default="")
+    subjects = models.CharField(max_length=500, blank=True, default="")
+    preferred_study_start = models.TimeField(null=True, blank=True)
+    preferred_study_end = models.TimeField(null=True, blank=True)
+    onboarding_complete = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):

@@ -4,7 +4,7 @@ import json
 from urllib.parse import urlsplit
 
 from django.contrib import messages
-from django.contrib.auth import logout
+from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
 from django.db.models import Count, F, Max, Q
@@ -21,7 +21,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 from .forms import (ConversationLengthForm, ConversationMassForm,
                     AccountDeletionForm, CalendarEventForm, ConversionForm, DashboardForm, HomeWorkForm,
                     HomeworkStepForm, NotesForm, StudyGoalForm, StudySessionForm,
-                    ToDoForm, TodoDependencyForm, TodoSubtaskForm,
+                    OnboardingForm, ToDoForm, TodoDependencyForm, TodoSubtaskForm,
                     UserPreferencesForm, UserRegistrationForm)
 from .models import CalendarEvent, HomeWork, HomeworkStep, Notes, Notification, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
 from .markdown_service import render_markdown
@@ -905,14 +905,62 @@ def register(request):
     if request.method == "POST":
         form = UserRegistrationForm(request.POST)
         if form.is_valid():
-            form.save()
+            user = form.save()
+            login(request, user)
+            UserPreferences.objects.get_or_create(user=user)
             username = form.cleaned_data.get("username")
             messages.success(request, f"Account Created for {username}")
-            return redirect("login")
+            return redirect("onboarding")
     else:
         form = UserRegistrationForm()
     context = {"form": form}
     return render(request, "dashboard/register.html", context)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def onboarding(request):
+    preferences, _created = UserPreferences.objects.get_or_create(user=request.user)
+    if preferences.onboarding_complete:
+        return redirect("home")
+    if request.method == "POST" and request.POST.get("skip") == "1":
+        preferences.onboarding_complete = True
+        preferences.save(update_fields=["onboarding_complete", "updated_at"])
+        messages.info(request, "You can update your study preferences from your profile.")
+        return redirect("home")
+    if request.method == "POST":
+        form = OnboardingForm(request.POST)
+        if form.is_valid():
+            data = form.cleaned_data
+            for field in (
+                "academic_level", "subjects", "preferred_study_start", "preferred_study_end",
+                "timezone", "theme", "task_reminders", "homework_reminders", "exam_reminders",
+                "reminder_minutes",
+            ):
+                setattr(preferences, field, data[field])
+            preferences.onboarding_complete = True
+            preferences.save()
+            request.session["django_timezone"] = preferences.timezone
+            StudyGoal.objects.update_or_create(
+                user=request.user,
+                defaults={"daily_minutes": data["daily_minutes"], "weekly_minutes": data["weekly_minutes"]},
+            )
+            messages.success(request, "Your study space is ready.")
+            return redirect("home")
+    else:
+        form = OnboardingForm(initial={
+            "academic_level": preferences.academic_level,
+            "subjects": preferences.subjects,
+            "preferred_study_start": preferences.preferred_study_start,
+            "preferred_study_end": preferences.preferred_study_end,
+            "timezone": preferences.timezone,
+            "theme": preferences.theme,
+            "task_reminders": preferences.task_reminders,
+            "homework_reminders": preferences.homework_reminders,
+            "exam_reminders": preferences.exam_reminders,
+            "reminder_minutes": preferences.reminder_minutes,
+        })
+    return render(request, "dashboard/onboarding.html", {"form": form})
 
 
 @login_required
@@ -1101,6 +1149,12 @@ def data_export(request):
                 "homework_reminders": user.preferences.homework_reminders,
                 "exam_reminders": user.preferences.exam_reminders,
                 "reminder_minutes": user.preferences.reminder_minutes,
+                "academic_level": user.preferences.academic_level,
+                "subjects": user.preferences.subjects,
+                "preferred_study_start": user.preferences.preferred_study_start.isoformat()
+                if user.preferences.preferred_study_start else None,
+                "preferred_study_end": user.preferences.preferred_study_end.isoformat()
+                if user.preferences.preferred_study_end else None,
             }
             if UserPreferences.objects.filter(user=user).exists()
             else None
