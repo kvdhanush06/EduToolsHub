@@ -3104,6 +3104,19 @@ def global_search(request):
     if len(query) > 200:
         error = "Search terms must be 200 characters or fewer."
     elif query:
+        if request.session.get("recent_global_search_user_id") != request.user.pk:
+            recent_searches = []
+        else:
+            stored = request.session.get("recent_global_searches", [])
+            recent_searches = stored if isinstance(stored, list) else []
+        recent_searches = [
+            value for value in recent_searches
+            if isinstance(value, str) and value.strip()
+            and value.strip().casefold() != query.casefold()
+        ]
+        recent_searches.insert(0, query)
+        request.session["recent_global_search_user_id"] = request.user.pk
+        request.session["recent_global_searches"] = recent_searches[:8]
         results = {
             "tasks": list(filter_all_tokens(
                 Todo.objects.filter(user=request.user, is_archived=False), query,

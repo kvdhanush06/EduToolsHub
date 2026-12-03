@@ -138,10 +138,23 @@
       <h2 class="h5" id="global-search-dialog-title">Search your workspace</h2>
       <label class="visually-hidden" for="global-search-dialog-input">Search tasks, homework, and notes</label>
       <div class="input-group">
-        <input class="form-control" id="global-search-dialog-input" type="search" name="q" maxlength="200" placeholder="Tasks, homework, notes…">
+        <input class="form-control" id="global-search-dialog-input" type="search" name="q" maxlength="200" list="global-search-recent-list" placeholder="Tasks, homework, notes…">
+        <datalist id="global-search-recent-list">
+          {% for recent_query in recent_global_searches %}<option value="{{ recent_query }}"></option>{% endfor %}
+        </datalist>
         <button class="btn btn-primary" type="submit">Search</button>
         <button class="btn btn-outline-secondary" type="button" id="close-global-search">Close</button>
       </div>
+      {% if recent_global_searches %}
+      <section class="mt-3" aria-label="Recent searches">
+        <p class="small fw-semibold mb-1">Recent searches</p>
+        <ul class="list-inline mb-0">
+          {% for recent_query in recent_global_searches %}
+          <li class="list-inline-item"><a href="{% url 'global-search' %}?q={{ recent_query|urlencode }}">{{ recent_query }}</a></li>
+          {% endfor %}
+        </ul>
+      </section>
+      {% endif %}
     </form>
   </dialog>
   {% endif %}
