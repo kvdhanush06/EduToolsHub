@@ -46,6 +46,7 @@ from .task_recurrence import next_due_datetime
 from .spaced_repetition import SCHEDULER_VERSION, next_schedule
 from .task_dependencies import create_task_dependency
 from .task_suggestions import next_task_for, task_suggestion_reason
+from .study_planner import build_study_plan
 from .templatetags.resource_tags import external_url
 
 
@@ -1946,8 +1947,12 @@ def data_export(request):
                 "ends_at": item.ends_at.isoformat(),
                 "is_all_day": item.is_all_day,
                 "recurrence": item.recurrence,
+                "planned_task": item.planned_task.title if item.planned_task_id else None,
+                "planned_assignment": item.planned_homework.title if item.planned_homework_id else None,
+                "planned_minutes": item.planned_minutes,
             }
-            for item in CalendarEvent.objects.filter(user=user).order_by("pk")
+            for item in CalendarEvent.objects.filter(user=user)
+            .select_related("planned_task", "planned_homework").order_by("pk")
         ],
         "study_goal": (
             {
@@ -2134,6 +2139,16 @@ def _read_account_archive(upload):
                     if field_name in expected_fields:
                         legacy_optional_fields.add(field_name)
                         legacy_defaults[field_name] = default_value
+            if model is CalendarEvent:
+                for field_name, default_value in (
+                    ("study_plan_key", None),
+                    ("planned_task", None),
+                    ("planned_homework", None),
+                    ("planned_minutes", 0),
+                ):
+                    if field_name in expected_fields:
+                        legacy_optional_fields.add(field_name)
+                        legacy_defaults[field_name] = default_value
             identifiers = set()
             for row in rows:
                 if not isinstance(row, dict) or not isinstance(row.get("fields"), dict):
@@ -2271,6 +2286,8 @@ def _has_cross_owner_account_references(user):
             or Todo.objects.filter(recurrence_source__user=user).exclude(user=user).exists()
             or HomeWork.objects.filter(recurrence_source__user=user).exclude(user=user).exists()
             or Flashcard.objects.filter(source_note__user=user).exclude(user=user).exists()
+            or CalendarEvent.objects.filter(planned_task__user=user).exclude(user=user).exists()
+            or CalendarEvent.objects.filter(planned_homework__user=user).exclude(user=user).exists()
             or PracticeQuiz.objects.filter(source_note__user=user).exclude(user=user).exists()
             or QuizAttempt.objects.filter(quiz__user=user).exclude(user=user).exists()):
         return True
@@ -2781,6 +2798,219 @@ def study_mode(request):
         "study_activity": study_activity,
         "form": StudySessionForm(user=request.user),
     })
+
+
+def _study_plan_context(user, rejected_keys=()):
+    now = timezone.localtime()
+    horizon_end = now + timedelta(days=15)
+    tasks = Todo.objects.filter(
+        user=user, is_archived=False, is_finished=False, due__gt=now,
+    ).order_by("due", "priority", "pk")
+    assignments = HomeWork.objects.filter(
+        user=user, is_archived=False, is_finished=False, due__gt=now,
+    ).order_by("due", "priority", "pk")
+    events = CalendarEvent.objects.filter(user=user).filter(
+        Q(starts_at__lt=horizon_end, ends_at__gt=now)
+        | Q(recurrence__in=("weekly", "monthly"), starts_at__lt=horizon_end)
+        | Q(planned_task__isnull=False)
+        | Q(planned_homework__isnull=False)
+    ).select_related("planned_task", "planned_homework")
+    preferences, _created = UserPreferences.objects.get_or_create(user=user)
+    suggestions = build_study_plan(
+        tasks=tasks,
+        assignments=assignments,
+        events=events,
+        now=now,
+        zone=timezone.get_current_timezone(),
+        available_start=preferences.preferred_study_start,
+        available_end=preferences.preferred_study_end,
+        horizon_days=14,
+    )
+    planned_minutes = {}
+    for event in events:
+        if event.planned_task_id:
+            planned_minutes[("task", event.planned_task_id)] = (
+                planned_minutes.get(("task", event.planned_task_id), 0) + event.planned_minutes
+            )
+        if event.planned_homework_id:
+            planned_minutes[("assignment", event.planned_homework_id)] = (
+                planned_minutes.get(("assignment", event.planned_homework_id), 0) + event.planned_minutes
+            )
+    for suggestion in suggestions:
+        key = (suggestion["kind"], suggestion["item_id"])
+        planned_minutes[key] = planned_minutes.get(key, 0) + suggestion["minutes"]
+    unscheduled = []
+    for kind, items in (("task", tasks), ("assignment", assignments)):
+        for item in items:
+            remaining = max(
+                0, int(item.estimated_minutes or 0)
+                - planned_minutes.get((kind, item.pk), 0)
+            )
+            if remaining:
+                unscheduled.append({
+                    "title": item.title,
+                    "kind": kind,
+                    "due_at": item.due,
+                    "minutes": remaining,
+                })
+    rejected = set(rejected_keys)
+    visible = []
+    for suggestion in suggestions:
+        key = suggestion["study_plan_key"]
+        if key in rejected:
+            continue
+        suggestion["token"] = signing.dumps(
+            {
+                "user": user.pk,
+                "key": key,
+                "kind": suggestion["kind"],
+                "item": suggestion["item_id"],
+                "due": suggestion["due_at"].isoformat(),
+                "start": suggestion["starts_at"].isoformat(),
+                "end": suggestion["ends_at"].isoformat(),
+                "minutes": suggestion["minutes"],
+                "reason": suggestion["reason"],
+            },
+            salt="edutoolshub.study-plan.v1",
+            compress=True,
+        )
+        visible.append(suggestion)
+    accepted = CalendarEvent.objects.filter(
+        user=user, study_plan_key__isnull=False,
+    ).select_related("planned_task", "planned_homework").order_by("starts_at", "pk")
+    return visible, accepted, preferences, sorted(
+        unscheduled, key=lambda item: (item["due_at"], item["title"].casefold())
+    )
+
+
+@login_required
+def study_plan(request):
+    rejected_keys = request.session.get("rejected_study_plan_keys", [])
+    suggestions, accepted, preferences, unscheduled = _study_plan_context(
+        request.user, rejected_keys=rejected_keys
+    )
+    return render(request, "dashboard/study_plan.html", {
+        "suggestions": suggestions,
+        "accepted_sessions": accepted,
+        "preferences": preferences,
+        "unscheduled": unscheduled,
+    })
+
+
+def _decode_study_plan_token(request):
+    token = request.POST.get("suggestion", "")
+    try:
+        payload = signing.loads(token, salt="edutoolshub.study-plan.v1", max_age=86400)
+    except signing.BadSignature as exc:
+        raise ValueError("This suggestion has expired or is invalid. Generate a fresh plan.") from exc
+    if not isinstance(payload, dict) or payload.get("user") != request.user.pk:
+        raise ValueError("This suggestion does not belong to your account.")
+    return payload
+
+
+@login_required
+@require_POST
+def accept_study_plan_suggestion(request):
+    try:
+        payload = _decode_study_plan_token(request)
+        if payload.get("kind") == "task":
+            source = get_object_or_404(
+                Todo, pk=payload.get("item"), user=request.user,
+                is_archived=False, is_finished=False,
+            )
+            source_field = "planned_task"
+            source_filter = {"planned_task": source}
+        elif payload.get("kind") == "assignment":
+            source = get_object_or_404(
+                HomeWork, pk=payload.get("item"), user=request.user,
+                is_archived=False, is_finished=False,
+            )
+            source_field = "planned_homework"
+            source_filter = {"planned_homework": source}
+        else:
+            raise ValueError("This suggestion has an invalid work type.")
+        if source.due is None or source.due.isoformat() != payload.get("due"):
+            raise ValueError("The deadline changed. Generate a fresh plan.")
+        due_at = source.due
+        starts_at = datetime.fromisoformat(payload["start"])
+        ends_at = datetime.fromisoformat(payload["end"])
+        minutes = int(payload["minutes"])
+        if (
+            timezone.is_naive(starts_at) or timezone.is_naive(ends_at)
+            or ends_at <= starts_at or minutes < 15 or minutes > 120
+            or starts_at < timezone.now() or ends_at > due_at - timedelta(hours=12)
+        ):
+            raise ValueError("This suggested time is no longer valid.")
+        planned_total = CalendarEvent.objects.filter(
+            user=request.user, **source_filter
+        ).aggregate(total=Sum("planned_minutes"))["total"] or 0
+        if planned_total + minutes > source.estimated_minutes:
+            raise ValueError("The planned effort changed. Generate a fresh plan.")
+        preferences, _created = UserPreferences.objects.get_or_create(user=request.user)
+        available_start = preferences.preferred_study_start or time(9, 0)
+        available_end = preferences.preferred_study_end or time(17, 0)
+        local_start = timezone.localtime(starts_at)
+        local_end = timezone.localtime(ends_at)
+        if (
+            local_start.date() != local_end.date()
+            or local_start.time().replace(tzinfo=None) < available_start
+            or local_end.time().replace(tzinfo=None) > available_end
+        ):
+            raise ValueError("The suggestion falls outside your available study hours.")
+        conflict_events = CalendarEvent.objects.filter(user=request.user).exclude(
+            study_plan_key=payload["key"]
+        )
+        with timezone.override(timezone.get_current_timezone()):
+            for event in conflict_events:
+                if any(
+                    occurrence_start < ends_at and occurrence_end > starts_at
+                    for _event, occurrence_start, occurrence_end
+                    in event_occurrences(event, starts_at, ends_at)
+                ):
+                    raise ValueError("Your calendar changed and this time now overlaps another event.")
+        defaults = {
+            "title": f"Study: {source.title}",
+            "description": payload["reason"],
+            "category": "other",
+            "starts_at": starts_at,
+            "ends_at": ends_at,
+            "planned_minutes": minutes,
+            source_field: source,
+        }
+        with transaction.atomic():
+            event, created = CalendarEvent.objects.get_or_create(
+                user=request.user, study_plan_key=payload["key"], defaults=defaults
+            )
+        if created:
+            messages.success(request, "Study session added to your calendar.")
+        else:
+            messages.info(request, "That study session is already on your calendar.")
+        rejected = request.session.get("rejected_study_plan_keys", [])
+        if payload["key"] in rejected:
+            request.session["rejected_study_plan_keys"] = [
+                key for key in rejected if key != payload["key"]
+            ]
+        return redirect("study-plan")
+    except (ValueError, KeyError, TypeError) as exc:
+        messages.error(request, str(exc))
+        return redirect("study-plan")
+
+
+@login_required
+@require_POST
+def reject_study_plan_suggestion(request):
+    try:
+        payload = _decode_study_plan_token(request)
+    except ValueError as exc:
+        messages.error(request, str(exc))
+        return redirect("study-plan")
+    keys = request.session.get("rejected_study_plan_keys", [])
+    keys = [key for key in keys if isinstance(key, str) and len(key) == 64]
+    if payload.get("key") not in keys:
+        keys.append(payload["key"])
+    request.session["rejected_study_plan_keys"] = keys[-200:]
+    messages.info(request, "Suggestion dismissed for this browser session.")
+    return redirect("study-plan")
 
 
 @login_required

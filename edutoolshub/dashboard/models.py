@@ -532,6 +532,14 @@ class CalendarEvent(models.Model):
     ends_at = models.DateTimeField()
     is_all_day = models.BooleanField(default=False)
     recurrence = models.CharField(max_length=10, choices=RECURRENCE_CHOICES, default="none")
+    study_plan_key = models.CharField(max_length=64, null=True, blank=True, unique=True, editable=False)
+    planned_task = models.ForeignKey(
+        Todo, null=True, blank=True, on_delete=models.SET_NULL, related_name="planned_study_events"
+    )
+    planned_homework = models.ForeignKey(
+        HomeWork, null=True, blank=True, on_delete=models.SET_NULL, related_name="planned_study_events"
+    )
+    planned_minutes = models.PositiveSmallIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -540,13 +548,27 @@ class CalendarEvent(models.Model):
             models.Index(fields=["user", "starts_at"], name="dashboard_event_user_start_idx")
         ]
         constraints = [
-            models.CheckConstraint(condition=Q(ends_at__gt=F("starts_at")), name="dashboard_event_end_after_start")
+            models.CheckConstraint(condition=Q(ends_at__gt=F("starts_at")), name="dashboard_event_end_after_start"),
+            models.CheckConstraint(
+                condition=(
+                    Q(study_plan_key__isnull=True, planned_minutes=0, planned_task__isnull=True, planned_homework__isnull=True)
+                    | (Q(study_plan_key__isnull=False, planned_minutes__gt=0)
+                       & (Q(planned_task__isnull=True, planned_homework__isnull=True)
+                          | Q(planned_task__isnull=False, planned_homework__isnull=True)
+                          | Q(planned_task__isnull=True, planned_homework__isnull=False)))
+                ),
+                name="dashboard_event_study_plan_metadata",
+            ),
         ]
 
     def clean(self):
         super().clean()
         if self.starts_at and self.ends_at and self.ends_at <= self.starts_at:
             raise ValidationError({"ends_at": "The event end must be after its start."})
+        if self.planned_task_id and self.planned_task.user_id != self.user_id:
+            raise ValidationError({"planned_task": "The planned task must belong to this account."})
+        if self.planned_homework_id and self.planned_homework.user_id != self.user_id:
+            raise ValidationError({"planned_homework": "The planned assignment must belong to this account."})
 
 
 class StudyGoal(models.Model):

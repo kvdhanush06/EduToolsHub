@@ -1,0 +1,82 @@
+{% extends 'dashboard/base.html' %}
+{% block title %}Study plan - EduToolsHub{% endblock title %}
+{% block content %}
+<main class="container py-4">
+    <h1 class="h2">Study plan</h1>
+    <p class="text-muted">Suggestions use your open task and assignment deadlines, priority, effort estimates, study hours, and calendar. They leave a 12-hour buffer before each deadline. Suggestions are estimates, not predictions. Nothing is added until you accept a suggestion.</p>
+    <p><a class="btn btn-link px-0" href="{% url 'study-mode' %}">Back to study mode</a> · <a href="{% url 'preferences' %}">Change preferred study hours</a> · <a href="{% url 'todo-calendar' %}">Open calendar</a></p>
+
+    <section aria-labelledby="suggested-study-title" class="mb-5">
+        <h2 class="h4" id="suggested-study-title">Suggested sessions</h2>
+        {% if suggestions %}
+            <div class="list-group">
+            {% for item in suggestions %}
+                <article class="list-group-item">
+                    <h3 class="h5 mb-1">{{ item.title }}</h3>
+                    <p class="mb-2">
+                        {% if item.kind == "task" %}Task{% else %}Assignment{% endif %}
+                        · <time datetime="{{ item.starts_at|date:'c' }}">{{ item.starts_at|date:"D, M j, g:i A" }}</time>
+                        – <time datetime="{{ item.ends_at|date:'c' }}">{{ item.ends_at|date:"g:i A" }}</time>
+                        · {{ item.minutes }} minutes
+                    </p>
+                    <p class="small text-muted mb-2">{{ item.reason }}. The duration is based on the effort estimate already saved for this item.</p>
+                    <div class="d-flex flex-wrap gap-2">
+                        <form method="post" action="{% url 'study-plan-accept' %}">
+                            {% csrf_token %}<input type="hidden" name="suggestion" value="{{ item.token }}">
+                            <button class="btn btn-sm btn-primary" type="submit">Add to calendar</button>
+                        </form>
+                        <form method="post" action="{% url 'study-plan-reject' %}">
+                            {% csrf_token %}<input type="hidden" name="suggestion" value="{{ item.token }}">
+                            <button class="btn btn-sm btn-outline-secondary" type="submit">Dismiss suggestion</button>
+                        </form>
+                    </div>
+                </article>
+            {% endfor %}
+            </div>
+        {% else %}
+            <p>No schedulable work was found in the next 14 days. Add deadlines and effort estimates to tasks or assignments, then check that your available study hours leave enough time before each deadline.</p>
+        {% endif %}
+    </section>
+
+    <section aria-labelledby="accepted-study-title">
+        <h2 class="h4" id="accepted-study-title">Accepted sessions</h2>
+        {% if accepted_sessions %}
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <thead><tr><th scope="col">Study session</th><th scope="col">Scheduled time</th><th scope="col">Effort</th><th scope="col">Actions</th></tr></thead>
+                    <tbody>
+                    {% for session in accepted_sessions %}
+                        <tr>
+                            <th scope="row">
+                                {{ session.title }}
+                                {% if session.planned_task %}<span class="d-block small text-muted">Task: {{ session.planned_task.title }}</span>{% endif %}
+                                {% if session.planned_homework %}<span class="d-block small text-muted">Assignment: {{ session.planned_homework.title }}</span>{% endif %}
+                            </th>
+                            <td><time datetime="{{ session.starts_at|date:'c' }}">{{ session.starts_at|date:"D, M j, g:i A" }}</time>–{{ session.ends_at|date:"g:i A" }}</td>
+                            <td>{{ session.planned_minutes }} minutes</td>
+                            <td><a class="btn btn-sm btn-outline-primary" href="{% url 'calendar-event-edit' session.pk %}">Edit or reschedule</a></td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <p>Accepted sessions appear in your <a href="{% url 'todo-calendar' %}">calendar</a>. Editing or moving one keeps your plan history intact.</p>
+        {% else %}
+            <p>No study sessions have been added from this plan yet.</p>
+        {% endif %}
+    </section>
+
+    {% if unscheduled %}
+    <section class="mt-5" aria-labelledby="unscheduled-study-title">
+        <h2 class="h4" id="unscheduled-study-title">Work that needs a plan adjustment</h2>
+        <p>The available hours could not fit all remaining estimated effort before these deadlines. Suggestions are not treated as complete until the whole estimate fits.</p>
+        <ul>
+        {% for item in unscheduled %}
+            <li>{{ item.title }}{% if item.kind == "task" %} (task){% else %} (assignment){% endif %}: about {{ item.minutes }} minutes remain unscheduled before {{ item.due_at|date:"D, M j, g:i A" }}.</li>
+        {% endfor %}
+        </ul>
+        <p>Review the effort estimate, deadline, or preferred study hours, then reload this page to recalculate.</p>
+    </section>
+    {% endif %}
+</main>
+{% endblock content %}

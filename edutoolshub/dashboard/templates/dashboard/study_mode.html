@@ -6,6 +6,7 @@
     <h1 class="h2">Study mode</h1>
     <p><a class="btn btn-outline-primary" href="{% url 'flashcards' %}">Review flashcards</a></p>
     <p><a class="btn btn-outline-secondary" href="{% url 'practice-quizzes' %}">Practice quizzes</a></p>
+    <p><a class="btn btn-outline-secondary" href="{% url 'study-plan' %}">Plan study time</a></p>
     <p class="text-muted">Record focused study time and see your recent sessions.</p>
     <div class="row g-3 mb-4">
         <div class="col-sm-6"><div class="card"><div class="card-body"><p class="text-muted mb-1">Today</p><p class="h3 mb-0">{{ today_minutes }} minutes</p></div></div></div>
