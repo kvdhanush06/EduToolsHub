@@ -115,6 +115,12 @@
     </nav>
   </header>
 
+  <section id="pwa-update-notice" class="container alert alert-info d-flex flex-wrap align-items-center gap-2 mt-3 mb-0" role="status" aria-live="polite" hidden>
+    <span id="pwa-update-message" class="flex-grow-1">EduToolsHub update status.</span>
+    <button id="pwa-update-accept" class="btn btn-primary btn-sm" type="button" hidden>Update now</button>
+    <button id="pwa-update-dismiss" class="btn btn-outline-secondary btn-sm" type="button">Not now</button>
+  </section>
+
   <main class="mt-4">
     {% if messages %}
     {% for msg in messages %}

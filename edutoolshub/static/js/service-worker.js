@@ -1,11 +1,14 @@
-const CACHE_NAME = "edutoolshub-public-v1";
+const CACHE_NAME = "edutoolshub-public-v2";
 const OFFLINE_URL = "/offline/";
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
+});
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then((cache) => cache.add(OFFLINE_URL))
-      .then(() => self.skipWaiting())
   );
 });
 
