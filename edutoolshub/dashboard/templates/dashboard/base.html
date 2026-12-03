@@ -170,10 +170,17 @@
       const input = document.getElementById('global-search-dialog-input');
       if (dialog && openButton && input) {
         const open = () => { if (!dialog.open) dialog.showModal(); input.focus(); };
+        const isEditableTarget = target => Boolean(
+          target && (target.isContentEditable || (typeof target.closest === 'function' && target.closest(
+            'input, textarea, select, [role="textbox"], [role="searchbox"]'
+          )))
+        );
         openButton.addEventListener('click', open);
         document.getElementById('close-global-search').addEventListener('click', () => dialog.close());
         document.addEventListener('keydown', event => {
-          if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+          if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey
+            && !event.isComposing && !event.defaultPrevented && !isEditableTarget(event.target)
+            && event.key.toLowerCase() === 'k') {
             event.preventDefault(); open();
           }
           if (event.key === 'Escape' && dialog.open) dialog.close();
