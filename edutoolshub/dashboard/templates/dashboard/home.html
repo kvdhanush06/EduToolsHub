@@ -21,6 +21,25 @@
     <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><p class="text-muted mb-1">Study this week</p><p class="h3 mb-0">{{ weekly_study_minutes }} <span class="fs-6 text-muted">minutes</span></p><a href="{% url 'study-mode' %}">Study activity</a></div></div></div>
   </div>
   <div class="row g-4">
+    <section class="col-12" aria-labelledby="weekly-workload-title">
+      <div class="card"><div class="card-body">
+        <h2 class="h4" id="weekly-workload-title">Workload for the next 7 days</h2>
+        <p class="text-muted">Estimated time for open, scheduled tasks and assignments. Unscheduled work is not included.</p>
+        {% if workload_peak %}
+        <ol class="workload-chart list-unstyled mb-0" aria-label="Estimated workload by due date">
+          {% for day in weekly_workload %}<li class="workload-chart-row">
+            <div class="d-flex flex-wrap justify-content-between gap-2 mb-1">
+              <time datetime="{{ day.date|date:'Y-m-d' }}">{{ day.date|date:"D, M j" }}</time>
+              <span><strong>{{ day.total_minutes }} minutes</strong> <span class="text-muted">({{ day.task_count }} task{{ day.task_count|pluralize }}, {{ day.homework_count }} assignment{{ day.homework_count|pluralize }})</span></span>
+            </div>
+            <div class="progress" role="img" aria-label="{{ day.date|date:'l, F j' }}: {{ day.total_minutes }} estimated workload minutes">
+              <div class="progress-bar" style="width: {{ day.bar_percent }}%"></div>
+            </div>
+          </li>{% endfor %}
+        </ol>
+        {% else %}<p class="mb-0">No open work is scheduled for the next seven days. <a href="{% url 'todo' %}">Schedule a task</a> or <a href="{% url 'homework' %}">add an assignment</a>.</p>{% endif %}
+      </div></div>
+    </section>
     <section class="col-12 col-lg-6" aria-labelledby="today-tasks-title">
       <div class="d-flex justify-content-between align-items-center"><h2 class="h4" id="today-tasks-title">Today's tasks</h2><a href="{% url 'todo' %}">View all</a></div>
       {% if today_tasks %}<ul class="list-group">{% for task in today_tasks %}<li class="list-group-item d-flex justify-content-between"><span>{{ task.title }}</span><span class="badge text-bg-light">{{ task.get_priority_display }}</span></li>{% endfor %}</ul>

@@ -11,7 +11,7 @@ from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
-from django.db.models import Count, F, Max, Q
+from django.db.models import Count, F, Max, Q, Sum
 from django.db.models.functions import Lower
 from django.db.models.functions import TruncDate
 from django.core.paginator import Paginator
@@ -79,6 +79,51 @@ def home(request):
             total=Count("pk"), done=Count("pk", filter=Q(is_finished=True))
         )
         week_start = today - timedelta(days=today.weekday())
+        workload_dates = [today + timedelta(days=offset) for offset in range(7)]
+        workload_end = workload_dates[-1]
+        current_timezone = timezone.get_current_timezone()
+        task_workload = {
+            row["work_date"]: row
+            for row in task_queryset.filter(
+                is_finished=False,
+                due__date__range=(today, workload_end),
+            ).annotate(
+                work_date=TruncDate("due", tzinfo=current_timezone),
+            ).values("work_date").annotate(
+                minutes=Sum("estimated_minutes"),
+                count=Count("pk"),
+            )
+        }
+        homework_workload = {
+            row["work_date"]: row
+            for row in homework_queryset.filter(
+                is_archived=False,
+                is_finished=False,
+                due__date__range=(today, workload_end),
+            ).annotate(
+                work_date=TruncDate("due", tzinfo=current_timezone),
+            ).values("work_date").annotate(
+                minutes=Sum("estimated_minutes"),
+                count=Count("pk"),
+            )
+        }
+        weekly_workload = []
+        for work_date in workload_dates:
+            task_row = task_workload.get(work_date, {})
+            homework_row = homework_workload.get(work_date, {})
+            task_minutes = task_row.get("minutes") or 0
+            homework_minutes = homework_row.get("minutes") or 0
+            weekly_workload.append({
+                "date": work_date,
+                "task_minutes": task_minutes,
+                "homework_minutes": homework_minutes,
+                "total_minutes": task_minutes + homework_minutes,
+                "task_count": task_row.get("count") or 0,
+                "homework_count": homework_row.get("count") or 0,
+            })
+        workload_peak = max((day["total_minutes"] for day in weekly_workload), default=0)
+        for day in weekly_workload:
+            day["bar_percent"] = round(day["total_minutes"] * 100 / workload_peak) if workload_peak else 0
         study_seconds = 0
         for session in StudySession.objects.filter(
             user=request.user, is_active=False, started_at__date__gte=week_start,
@@ -99,6 +144,8 @@ def home(request):
                 user=request.user, last_accessed_at__isnull=False
             ).order_by("-last_accessed_at", "-pk")[:5],
             "weekly_study_minutes": study_seconds // 60,
+            "weekly_workload": weekly_workload,
+            "workload_peak": workload_peak,
             "active_study_session": StudySession.objects.filter(
                 user=request.user, is_active=True
             ).first(),

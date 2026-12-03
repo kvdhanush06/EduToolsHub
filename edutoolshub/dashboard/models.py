@@ -284,6 +284,10 @@ class Todo(models.Model):
                 fields=["user", "category"], name="dashboard_todo_category_idx"
             ),
             models.Index(fields=["user", "is_archived", "position"], name="dashboard_todo_position_idx"),
+            models.Index(
+                fields=["user", "is_archived", "is_finished", "due"],
+                name="dashboard_todo_due_plan_idx",
+            ),
         ]
         constraints = [
             models.CheckConstraint(

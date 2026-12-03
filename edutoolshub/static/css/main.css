@@ -102,6 +102,10 @@ main.study-focus-mode>:not(#active-study-section):not(#study-timer-section){disp
 main.study-focus-mode #study-timer-section{min-height:50vh;display:flex;align-items:center}
 main.study-focus-mode #study-timer-section .card-body{width:100%}
 
+.workload-chart-row{margin-bottom:.85rem}
+.workload-chart-row:last-child{margin-bottom:0}
+.workload-chart-row .progress{height:.7rem}
+
 /* Responsive tweaks */
 @media (max-width:768px){main{padding:1rem}.card-img-top{height:160px}}
 
