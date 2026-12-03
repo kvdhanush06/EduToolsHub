@@ -30,7 +30,7 @@ from django.utils import timezone
 from django.views import generic
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .forms import (CalendarEventRescheduleForm, CalendarImportForm, ConversationLengthForm, ConversationMassForm, FlashcardForm, HomeworkAttachmentForm, NoteAttachmentForm, NoteFolderForm, PracticeQuizForm,
+from .forms import (CalendarEventRescheduleForm, CalendarImportForm, ConversationLengthForm, ConversationMassForm, FlashcardForm, FlashcardRescheduleForm, HomeworkAttachmentForm, NoteAttachmentForm, NoteFolderForm, PracticeQuizForm,
                     AccountDeletionForm, CalendarEventForm, ConversionForm, DashboardForm, HomeWorkForm,
                     HomeworkStepForm, NotesForm, StudyGoalForm, StudySessionForm,
                     OnboardingForm, ToDoForm, TodoDependencyForm, TodoSubtaskForm,
@@ -2487,6 +2487,39 @@ def archive_flashcard(request, pk):
     card.is_archived = True
     card.save(update_fields=["is_archived"])
     return redirect("flashcards")
+
+
+@login_required
+@require_POST
+def reschedule_flashcard(request, pk):
+    card = get_object_or_404(
+        Flashcard, pk=pk, user=request.user, is_archived=False
+    )
+    form = FlashcardRescheduleForm(request.POST)
+    if form.is_valid():
+        with transaction.atomic():
+            card = get_object_or_404(
+                Flashcard.objects.select_for_update(),
+                pk=pk,
+                user=request.user,
+                is_archived=False,
+            )
+            card.due_at = form.cleaned_data["due_at"]
+            card.save(update_fields=["due_at"])
+        messages.success(request, "Flashcard due date updated. Review history was kept.")
+        return redirect("flashcards")
+
+    cards = Flashcard.objects.filter(user=request.user, is_archived=False)
+    due_cards = cards.filter(is_suspended=False, due_at__lte=timezone.now())
+    return render(request, "dashboard/flashcards.html", {
+        "form": FlashcardForm(user=request.user),
+        "due_cards": due_cards.select_related("source_note")[:50],
+        "due_count": due_cards.count(),
+        "cards": cards.select_related("source_note")[:100],
+        "reschedule_card_id": card.pk,
+        "reschedule_form": form,
+        "reschedule_errors": form.errors.get("due_at", []),
+    })
 
 
 @login_required

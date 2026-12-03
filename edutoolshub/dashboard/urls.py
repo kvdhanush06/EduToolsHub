@@ -26,6 +26,7 @@ urlpatterns = [
     path("study/", views.study_mode, name="study-mode"),
     path("study/flashcards/", views.flashcards, name="flashcards"),
     path("study/flashcards/<int:pk>/review/", views.review_flashcard, name="review-flashcard"),
+    path("study/flashcards/<int:pk>/reschedule/", views.reschedule_flashcard, name="reschedule-flashcard"),
     path("study/flashcards/<int:pk>/suspend/", views.toggle_flashcard_suspension, name="suspend-flashcard"),
     path("study/flashcards/<int:pk>/archive/", views.archive_flashcard, name="archive-flashcard"),
     path("study/quizzes/", views.practice_quizzes, name="practice-quizzes"),

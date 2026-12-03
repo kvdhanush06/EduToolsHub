@@ -1,6 +1,9 @@
+from datetime import datetime
+
 from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
+from django.utils import timezone
 from pathlib import Path
 
 from .models import CalendarEvent, Flashcard, HomeWork, HomeworkStep, NoteFolder, Notes, StudyGoal, StudySession, Todo, TodoSubtask, UserPreferences
@@ -54,6 +57,23 @@ class CalendarEventRescheduleForm(forms.Form):
         input_formats=["%Y-%m-%d"],
         widget=forms.DateInput(attrs={"type": "date"}),
     )
+
+
+class FlashcardRescheduleForm(forms.Form):
+    due_at = forms.CharField(
+        max_length=16,
+        widget=forms.DateTimeInput(attrs={"type": "datetime-local"}),
+        label="New due date and time",
+    )
+
+    def clean_due_at(self):
+        from .calendar_recurrence import _unique_local_datetime
+
+        try:
+            local_value = datetime.strptime(self.cleaned_data["due_at"], "%Y-%m-%dT%H:%M")
+            return _unique_local_datetime(local_value, timezone.get_current_timezone())
+        except (TypeError, ValueError) as exc:
+            raise forms.ValidationError(str(exc) or "Enter a valid local date and time.") from exc
 
 
 class NotesForm(forms.ModelForm):
