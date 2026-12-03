@@ -1882,6 +1882,8 @@ def data_export_archive(request):
         ]
         for kind, attachment_id, parent_id, name, content_type, size, field_file in attachments:
             suffix = Path(name).suffix.lower()
+            if suffix not in {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".txt"}:
+                suffix = ""
             archive_path = f"attachments/{kind}/{parent_id}/{attachment_id}{suffix}"
             with field_file.open("rb") as source, archive.open(archive_path, "w") as target:
                 while chunk := source.read(64 * 1024):
