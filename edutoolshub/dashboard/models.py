@@ -657,6 +657,7 @@ class Flashcard(models.Model):
     repetitions = models.PositiveSmallIntegerField(default=0)
     is_suspended = models.BooleanField(default=False)
     is_archived = models.BooleanField(default=False)
+    buried_until = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["due_at", "pk"]

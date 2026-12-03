@@ -31,6 +31,7 @@ urlpatterns = [
     path("study/flashcards/<int:pk>/review/", views.review_flashcard, name="review-flashcard"),
     path("study/flashcards/<int:pk>/reschedule/", views.reschedule_flashcard, name="reschedule-flashcard"),
     path("study/flashcards/<int:pk>/suspend/", views.toggle_flashcard_suspension, name="suspend-flashcard"),
+    path("study/flashcards/<int:pk>/bury/", views.toggle_flashcard_bury, name="bury-flashcard"),
     path("study/flashcards/<int:pk>/archive/", views.archive_flashcard, name="archive-flashcard"),
     path("study/flashcards/<int:pk>/reset/", views.reset_flashcard, name="reset-flashcard"),
     path("study/flashcards/<int:pk>/restore/", views.restore_flashcard, name="restore-flashcard"),

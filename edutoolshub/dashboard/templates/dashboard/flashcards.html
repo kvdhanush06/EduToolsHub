@@ -33,7 +33,7 @@
     </section>
     <details class="mb-4"><summary>Add a flashcard</summary><form method="post" class="mt-3">{% csrf_token %}{{ form|crispy }}<button class="btn btn-primary" type="submit">Save flashcard</button></form></details>
     <h2 class="h4">Your cards</h2>
-    {% for card in cards %}<div class="d-flex flex-wrap align-items-center gap-2 border-bottom py-2"><span class="flex-grow-1">{{ card.question|truncatechars:100 }} · Due {{ card.due_at }}{% if card.is_suspended %} · Suspended{% endif %}</span>
+    {% for card in cards %}<div class="d-flex flex-wrap align-items-center gap-2 border-bottom py-2"><span class="flex-grow-1">{{ card.question|truncatechars:100 }} · Due {{ card.due_at }}{% if card.is_suspended %} · Suspended{% endif %}{% if card.buried_until and card.buried_until > now %} · Buried until <time datetime="{{ card.buried_until|date:'c' }}">{{ card.buried_until }}</time>{% endif %}</span>
         <details class="w-100 ms-3"><summary>Review history ({{ card.reviews.all|length }})</summary>
             {% if card.reviews.all %}<ol class="mt-2 mb-0">
                 {% for review in card.reviews.all %}<li>{{ review.get_rating_display }} · <time datetime="{{ review.reviewed_at|date:'c' }}">{{ review.reviewed_at|date:"M j, Y H:i T" }}</time> · {{ review.scheduler_version }}</li>{% endfor %}
@@ -52,6 +52,7 @@
             <button class="btn btn-sm btn-outline-warning" type="submit">Reset schedule</button>
         </form>
         <form method="post" action="{% url 'suspend-flashcard' card.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary" type="submit">{% if card.is_suspended %}Resume{% else %}Suspend{% endif %}</button></form>
+        <form method="post" action="{% url 'bury-flashcard' card.pk %}">{% csrf_token %}<input type="hidden" name="action" value="{% if card.buried_until and card.buried_until > now %}unbury{% else %}bury{% endif %}"><button class="btn btn-sm btn-outline-secondary" type="submit">{% if card.buried_until and card.buried_until > now %}Unbury{% else %}Bury for 24 hours{% endif %}</button></form>
         <form method="post" action="{% url 'archive-flashcard' card.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" type="submit">Archive</button></form></div>
     {% empty %}<p class="text-muted">No cards yet. Add your first question and answer above.</p>{% endfor %}
     <h2 class="h4 mt-4">Archived cards</h2>

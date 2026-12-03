@@ -1817,6 +1817,7 @@ def data_export(request):
              "due_at": card.due_at.isoformat(), "interval_days": card.interval_days,
              "ease_factor": card.ease_factor, "repetitions": card.repetitions,
              "is_suspended": card.is_suspended, "is_archived": card.is_archived,
+             "buried_until": card.buried_until.isoformat() if card.buried_until else None,
              "reviews": [{"rating": review.rating, "reviewed_at": review.reviewed_at.isoformat(),
                           "scheduler_version": review.scheduler_version}
                          for review in card.reviews.all()]}
@@ -2139,6 +2140,9 @@ def _read_account_archive(upload):
             if model in (HomeWork, Todo) and "mastery_rating" in expected_fields:
                 legacy_optional_fields.add("mastery_rating")
                 legacy_defaults["mastery_rating"] = 0
+            if model is Flashcard and "buried_until" in expected_fields:
+                legacy_optional_fields.add("buried_until")
+                legacy_defaults["buried_until"] = None
             if model is UserPreferences:
                 for field_name, default_value in (
                     ("daily_review_target", 100),
@@ -2510,7 +2514,9 @@ def _flashcard_review_context(user, form, reschedule_form=None, reschedule_card_
     )
 
     cards = Flashcard.objects.filter(user=user, is_archived=False)
-    due_cards = cards.filter(is_suspended=False, due_at__lte=now)
+    due_cards = cards.filter(is_suspended=False, due_at__lte=now).filter(
+        Q(buried_until__isnull=True) | Q(buried_until__lte=now)
+    )
     latest_rating = Subquery(
         FlashcardReview.objects.filter(card_id=OuterRef("pk"))
         .order_by("-reviewed_at", "-pk")
@@ -2551,6 +2557,7 @@ def _flashcard_review_context(user, form, reschedule_form=None, reschedule_card_
         queue_state_counts[card.queue_state] += 1
     return {
         "form": form,
+        "now": now,
         "due_cards": due_card_list,
         "due_count": len(due_card_list),
         "available_due_count": available_due_count,
@@ -2582,7 +2589,12 @@ def review_flashcard(request, pk):
     if len(submission_key) != 32 or not submission_key.isalnum():
         return HttpResponseBadRequest("Invalid review submission key.")
     with transaction.atomic():
-        card = get_object_or_404(Flashcard.objects.select_for_update(), pk=pk, user=request.user, is_archived=False, is_suspended=False)
+        card = get_object_or_404(
+            Flashcard.objects.select_for_update().filter(
+                Q(buried_until__isnull=True) | Q(buried_until__lte=timezone.now())
+            ),
+            pk=pk, user=request.user, is_archived=False, is_suspended=False,
+        )
         review, created = FlashcardReview.objects.get_or_create(
             card=card, submission_key=submission_key,
             defaults={"rating": rating, "scheduler_version": SCHEDULER_VERSION},
@@ -2601,6 +2613,26 @@ def toggle_flashcard_suspension(request, pk):
     card = get_object_or_404(Flashcard, pk=pk, user=request.user, is_archived=False)
     card.is_suspended = not card.is_suspended
     card.save(update_fields=["is_suspended"])
+    return redirect("flashcards")
+
+
+@login_required
+@require_POST
+def toggle_flashcard_bury(request, pk):
+    now = timezone.now()
+    action = request.POST.get("action")
+    if action not in {"bury", "unbury"}:
+        return HttpResponseBadRequest("Invalid bury action.")
+    with transaction.atomic():
+        card = get_object_or_404(
+            Flashcard.objects.select_for_update(),
+            pk=pk, user=request.user, is_archived=False,
+        )
+        if action == "unbury":
+            card.buried_until = None
+        elif not card.buried_until or card.buried_until <= now:
+            card.buried_until = now + timedelta(hours=24)
+        card.save(update_fields=["buried_until"])
     return redirect("flashcards")
 
 
