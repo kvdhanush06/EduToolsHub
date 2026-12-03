@@ -68,6 +68,19 @@ def _http_url(value):
 # Network defaults
 DEFAULT_TIMEOUT = 5
 
+# wikipedia 1.4.0 does not expose a timeout parameter. Its request path
+# uses the module-level requests object, so add a local adapter that
+# forwards the existing bounded timeout to the underlying HTTP call.
+from wikipedia import wikipedia as _wikipedia_client
+
+class _WikipediaRequestAdapter:
+    def get(self, *args, **kwargs):
+        kwargs.pop("timeout", None)
+        return requests.get(*args, timeout=DEFAULT_TIMEOUT, **kwargs)
+
+_wikipedia_client.requests = _WikipediaRequestAdapter()
+_wikipedia_requests = _wikipedia_client.requests
+
 # Use a session with a retry strategy for external HTTP calls to improve
 # resilience and performance (connection pooling).
 _session: Session = requests.Session()
@@ -96,7 +109,7 @@ def search_youtube(query: str, limit: int = 10) -> List[Dict[str, Any]]:
         return []
 
     try:
-        video_search = VideosSearch(q, limit=limit)
+        video_search = VideosSearch(q, limit=limit, timeout=DEFAULT_TIMEOUT)
         results: List[Dict[str, Any]] = []
         raw_results = video_search.result().get("result", [])
         for item in raw_results:
