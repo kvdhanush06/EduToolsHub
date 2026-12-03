@@ -581,7 +581,7 @@ def homework(request):
     queryset = HomeWork.objects.filter(user=request.user, is_archived=archived).prefetch_related(
         "attachments"
     ).order_by("pk")
-    queryset = filter_all_tokens(queryset, query, ("subject", "course", "title", "description"))
+    queryset = filter_all_tokens(queryset, query, ("subject", "course", "title", "description", "notes"))
     page_obj = _page(request, queryset)
     homework_done = page_obj.paginator.count == 0
     context = {
@@ -749,6 +749,7 @@ def _ensure_homework_successor(homework):
             "due": next_due_datetime(homework.due, homework.recurrence),
             "priority": homework.priority,
             "estimated_minutes": homework.estimated_minutes,
+            "notes": homework.notes,
             "recurrence": homework.recurrence,
         },
     )
@@ -1849,6 +1850,7 @@ def data_export(request):
                 "course": item.course,
                 "title": item.title,
                 "description": item.description,
+                "notes": item.notes,
                 "due": item.due.isoformat(),
                 "recurrence": item.recurrence,
                 "priority": item.priority,
@@ -2086,11 +2088,18 @@ def _read_account_archive(upload):
                 field.name for field in model._meta.concrete_fields
                 if not field.primary_key and field.name != "user"
             }
+            legacy_optional_fields = (
+                {"notes"} if model is HomeWork and "notes" in expected_fields else set()
+            )
             identifiers = set()
             for row in rows:
-                if (not isinstance(row, dict) or set(row) != {"id", "fields"}
-                        or type(row["id"]) is not int or row["id"] < 1
-                        or row["id"] in identifiers or not isinstance(row["fields"], dict)
+                if not isinstance(row, dict) or not isinstance(row.get("fields"), dict):
+                    raise ValueError("The export contains an invalid or duplicate record.")
+                field_names = set(row["fields"])
+                if legacy_optional_fields and field_names == expected_fields - legacy_optional_fields:
+                    row["fields"].update({name: "" for name in legacy_optional_fields})
+                if (set(row) != {"id", "fields"} or type(row["id"]) is not int or row["id"] < 1
+                        or row["id"] in identifiers
                         or set(row["fields"]) != expected_fields):
                     raise ValueError("The export contains an invalid or duplicate record.")
                 identifiers.add(row["id"])
@@ -2675,7 +2684,7 @@ def global_search(request):
             ).order_by("is_finished", "due", "pk")[:10]),
             "homework": list(filter_all_tokens(
                 HomeWork.objects.filter(user=request.user), query,
-                ("title", "description", "subject", "course"),
+                ("title", "description", "subject", "course", "notes"),
             ).order_by("is_finished", "due", "pk")[:10]),
             "notes": list(filter_all_tokens(
                 Notes.objects.filter(user=request.user, is_archived=False), query,

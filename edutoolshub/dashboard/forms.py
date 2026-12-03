@@ -219,11 +219,17 @@ class DateTimeLocalInput(forms.DateTimeInput):
 
 
 class HomeWorkForm(forms.ModelForm):
+    notes = forms.CharField(
+        required=False,
+        max_length=10000,
+        widget=forms.Textarea(attrs={"rows": 4, "maxlength": 10000}),
+    )
+
     class Meta:
         model = HomeWork
         widgets = {"due": DateTimeLocalInput()}
         fields = [
-            "subject", "course", "title", "description", "due", "recurrence", "priority",
+            "subject", "course", "title", "description", "notes", "due", "recurrence", "priority",
             "estimated_minutes", "is_finished",
         ]
 

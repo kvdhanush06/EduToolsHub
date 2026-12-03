@@ -216,6 +216,7 @@ class HomeWork(models.Model):
     course = models.CharField(max_length=80, blank=True, default="")
     title = models.CharField(max_length=100)
     description = models.TextField()
+    notes = models.TextField(blank=True, default="")
     due = models.DateTimeField()
     priority = models.PositiveSmallIntegerField(choices=PRIORITY_CHOICES, default=2)
     estimated_minutes = models.PositiveIntegerField(default=15)
