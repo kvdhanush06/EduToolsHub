@@ -425,6 +425,18 @@ class UserPreferences(models.Model):
         return f"Preferences for {self.user.get_username()}"
 
 
+class DataImportConfirmation(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="data_import_confirmations")
+    nonce = models.UUIDField(default=uuid4, unique=True, editable=False)
+    archive_sha256 = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    consumed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["user", "expires_at"], name="dash_import_user_exp_idx")]
+
+
 class StudySession(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="study_sessions")
     task = models.ForeignKey(

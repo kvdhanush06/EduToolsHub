@@ -9,6 +9,8 @@ Profile - EduToolsHub
     <div class="container">
         <div class="d-flex justify-content-end mb-3">
             <a class="btn btn-outline-secondary" href="{% url 'data-export' %}">Download my data</a>
+            <a class="btn btn-outline-secondary ms-2" href="{% url 'data-export-archive' %}">Download backup ZIP</a>
+            <a class="btn btn-outline-secondary ms-2" href="{% url 'data-import' %}">Restore backup</a>
             <a class="btn btn-outline-secondary ms-2" href="{% url 'preferences' %}">Study preferences</a>
             <a class="btn btn-outline-danger ms-2" href="{% url 'account-delete' %}">Delete account</a>
         </div>

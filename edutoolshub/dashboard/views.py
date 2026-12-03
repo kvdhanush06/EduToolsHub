@@ -1,10 +1,12 @@
 import calendar as month_calendar
 import copy
+import hashlib
 from datetime import date, datetime, time, timedelta, timezone as datetime_timezone
 import json
 import tempfile
 import uuid
 import zipfile
+from io import BytesIO
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -12,11 +14,14 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
-from django.db import IntegrityError, transaction
+from django.core import signing
+from django.db import DatabaseError, IntegrityError, transaction
 from django.db.models import Count, F, Max, Q, Sum
 from django.db.models.functions import Lower
 from django.db.models.functions import TruncDate
 from django.core.paginator import Paginator
+from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import FileResponse, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.utils.decorators import method_decorator
 from django.shortcuts import get_object_or_404, redirect, render
@@ -30,7 +35,7 @@ from .forms import (CalendarImportForm, ConversationLengthForm, ConversationMass
                     HomeworkStepForm, NotesForm, StudyGoalForm, StudySessionForm,
                     OnboardingForm, ToDoForm, TodoDependencyForm, TodoSubtaskForm,
                     UserPreferencesForm, UserRegistrationForm)
-from .models import CalendarEvent, Flashcard, FlashcardReview, HomeWork, HomeworkAttachment, HomeworkStep, NoteAttachment, NoteFolder, NoteLink, Notes, NoteRevision, Notification, PracticeQuestion, PracticeQuiz, QuizAttempt, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
+from .models import CalendarEvent, DataImportConfirmation, Flashcard, FlashcardReview, HomeWork, HomeworkAttachment, HomeworkStep, NoteAttachment, NoteFolder, NoteLink, Notes, NoteRevision, Notification, PracticeQuestion, PracticeQuiz, QuizAttempt, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
 from .markdown_service import render_markdown
 from .calendar_recurrence import event_occurrences
 from .ics_import import MAX_ICS_BYTES, parse_ics_events
@@ -46,6 +51,86 @@ from .templatetags.resource_tags import external_url
 
 
 LIST_PAGE_SIZE = 20
+MAX_ACCOUNT_ARCHIVE_BYTES = 100 * 1024 * 1024
+MAX_ACCOUNT_ARCHIVE_MEMBERS = 1000
+MAX_ACCOUNT_ARCHIVE_RECORDS = 50000
+
+DATA_ARCHIVE_MODELS = [
+    ("note_folders", NoteFolder),
+    ("notes", Notes),
+    ("homework", HomeWork),
+    ("tasks", Todo),
+    ("task_subtasks", TodoSubtask),
+    ("task_dependencies", TodoDependency),
+    ("homework_steps", HomeworkStep),
+    ("preferences", UserPreferences),
+    ("study_sessions", StudySession),
+    ("saved_resources", SavedResource),
+    ("calendar_events", CalendarEvent),
+    ("study_goals", StudyGoal),
+    ("notifications", Notification),
+    ("flashcards", Flashcard),
+    ("flashcard_reviews", FlashcardReview),
+    ("quizzes", PracticeQuiz),
+    ("quiz_questions", PracticeQuestion),
+    ("quiz_attempts", QuizAttempt),
+    ("note_revisions", NoteRevision),
+    ("note_links", NoteLink),
+]
+
+
+def _export_model_records(user):
+    """Serialize every user-owned model row with portable in-archive IDs."""
+    model_queries = [
+        ("note_folders", NoteFolder, {"user": user}),
+        ("notes", Notes, {"user": user}),
+        ("homework", HomeWork, {"user": user}),
+        ("tasks", Todo, {"user": user}),
+        ("task_subtasks", TodoSubtask, {"todo__user": user}),
+        ("task_dependencies", TodoDependency, {"todo__user": user, "prerequisite__user": user}),
+        ("homework_steps", HomeworkStep, {"homework__user": user}),
+        ("preferences", UserPreferences, {"user": user}),
+        ("study_sessions", StudySession, {"user": user}),
+        ("saved_resources", SavedResource, {"user": user}),
+        ("calendar_events", CalendarEvent, {"user": user}),
+        ("study_goals", StudyGoal, {"user": user}),
+        ("notifications", Notification, {"user": user}),
+        ("flashcards", Flashcard, {"user": user}),
+        ("flashcard_reviews", FlashcardReview, {"card__user": user}),
+        ("quizzes", PracticeQuiz, {"user": user}),
+        ("quiz_questions", PracticeQuestion, {"quiz__user": user}),
+        ("quiz_attempts", QuizAttempt, {"user": user, "quiz__user": user}),
+        ("note_revisions", NoteRevision, {"note__user": user}),
+        ("note_links", NoteLink, {"user": user, "source__user": user, "target__user": user}),
+    ]
+    records = {}
+    for key, model, filters in model_queries:
+        rows = []
+        related_fields = [
+            field.name for field in model._meta.concrete_fields
+            if field.is_relation and field.name != "user"
+        ]
+        for instance in model.objects.filter(**filters).select_related(*related_fields).order_by("pk"):
+            fields = {}
+            for field in model._meta.concrete_fields:
+                if field.primary_key or field.name == "user":
+                    continue
+                value = getattr(instance, field.attname)
+                if field.is_relation and value is not None:
+                    related = getattr(instance, field.name)
+                    if hasattr(related, "user_id") and related.user_id != user.pk:
+                        if not field.null:
+                            fields = None
+                            break
+                        value = None
+                if hasattr(value, "isoformat"):
+                    value = value.isoformat()
+                fields[field.name] = value
+            if fields is None:
+                continue
+            rows.append({"id": instance.pk, "fields": fields})
+        records[key] = rows
+    return records
 
 
 def _page(request, queryset):
@@ -1696,9 +1781,10 @@ def data_export(request):
         "subtasks", "dependencies__prerequisite"
     ).order_by("pk")
     payload = {
-        "schema_version": 1,
+        "schema_version": 2,
         "exported_at": timezone.now().isoformat(),
         "account": {"username": user.get_username(), "email": user.email},
+        "records": _export_model_records(user),
         "flashcards": [
             {"question": card.question, "answer": card.answer, "subject": card.subject,
              "source_note": card.source_note.title if card.source_note_id else None,
@@ -1874,13 +1960,13 @@ def data_export_archive(request):
         account_response = data_export(request)
         archive.writestr("account-data.json", account_response.content)
         attachments = [
-            ("notes", item.pk, item.note_id, item.original_name, item.content_type, item.size, item.file)
+            ("notes", item.pk, item.note_id, item.original_name, item.content_type, item.size, item.created_at, item.file)
             for item in NoteAttachment.objects.filter(note__user=request.user).select_related("note").order_by("pk")
         ] + [
-            ("homework", item.pk, item.homework_id, item.original_name, item.content_type, item.size, item.file)
+            ("homework", item.pk, item.homework_id, item.original_name, item.content_type, item.size, item.created_at, item.file)
             for item in HomeworkAttachment.objects.filter(homework__user=request.user).select_related("homework").order_by("pk")
         ]
-        for kind, attachment_id, parent_id, name, content_type, size, field_file in attachments:
+        for kind, attachment_id, parent_id, name, content_type, size, created_at, field_file in attachments:
             suffix = Path(name).suffix.lower()
             if suffix not in {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".txt"}:
                 suffix = ""
@@ -1891,19 +1977,395 @@ def data_export_archive(request):
             attachment_manifest.append({
                 "kind": kind, "attachment_id": attachment_id, "parent_id": parent_id,
                 "path": archive_path, "original_name": name,
-                "content_type": content_type, "size": size,
+                "content_type": content_type, "size": size, "created_at": created_at.isoformat(),
             })
         archive.writestr("manifest.json", json.dumps({
-            "schema": "edutoolshub-export", "schema_version": 1,
+            "schema": "edutoolshub-export", "schema_version": 2,
             "exported_at": timezone.now().isoformat(),
             "account_data": "account-data.json", "attachments": attachment_manifest,
         }, ensure_ascii=False, indent=2))
+    output.seek(0, 2)
+    archive_size = output.tell()
+    output.seek(0)
+    with zipfile.ZipFile(output) as built_archive:
+        built_infos = built_archive.infolist()
+        uncompressed_size = sum(info.file_size for info in built_infos)
+        exported_records = json.loads(built_archive.read("account-data.json").decode("utf-8"))["records"]
+        record_count = sum(len(rows) for rows in exported_records.values())
+        if (archive_size > MAX_ACCOUNT_ARCHIVE_BYTES
+                or uncompressed_size > MAX_ACCOUNT_ARCHIVE_BYTES
+                or len(built_infos) > MAX_ACCOUNT_ARCHIVE_MEMBERS
+                or record_count > MAX_ACCOUNT_ARCHIVE_RECORDS
+                or any(info.file_size > 10 * 1024 * 1024 for info in built_infos
+                       if info.filename.startswith("attachments/"))):
+            output.close()
+            response = HttpResponse("This account export exceeds the supported archive limits.", status=413)
+            response["Cache-Control"] = "no-store"
+            response["X-Robots-Tag"] = "noindex, nofollow"
+            return response
     output.seek(0)
     response = FileResponse(output, content_type="application/zip", as_attachment=True,
                             filename="edutoolshub-data-export.zip")
     response["Cache-Control"] = "no-store"
     response["X-Robots-Tag"] = "noindex, nofollow"
     return response
+
+
+def _read_account_archive(upload):
+    """Validate a versioned export completely before any account rows are changed."""
+    if not upload or upload.size > MAX_ACCOUNT_ARCHIVE_BYTES:
+        raise ValueError("Choose an EduToolsHub ZIP archive no larger than 100 MB.")
+    raw_archive = upload.read(MAX_ACCOUNT_ARCHIVE_BYTES + 1)
+    if len(raw_archive) > MAX_ACCOUNT_ARCHIVE_BYTES:
+        raise ValueError("The archive exceeds the 100 MB limit.")
+    try:
+        archive = zipfile.ZipFile(BytesIO(raw_archive))
+    except (zipfile.BadZipFile, OSError) as exc:
+        raise ValueError("The selected file is not a valid ZIP archive.") from exc
+    with archive:
+        infos = archive.infolist()
+        if not infos or len(infos) > MAX_ACCOUNT_ARCHIVE_MEMBERS:
+            raise ValueError("The archive contains too many files or no files.")
+        names = [info.filename for info in infos]
+        if len(names) != len(set(names)):
+            raise ValueError("The archive contains duplicate file paths.")
+        total_size = 0
+        for info in infos:
+            parts = info.filename.split("/")
+            if (info.is_dir() or "\\" in info.filename or "\x00" in info.filename
+                    or info.filename.startswith("/") or any(part in {"", ".", ".."} for part in parts)
+                    or info.flag_bits & 0x1):
+                raise ValueError("The archive contains an unsafe or unsupported file entry.")
+            total_size += info.file_size
+            if total_size > MAX_ACCOUNT_ARCHIVE_BYTES:
+                raise ValueError("The uncompressed archive exceeds the 100 MB limit.")
+        if "manifest.json" not in names or "account-data.json" not in names:
+            raise ValueError("This ZIP does not contain an EduToolsHub account export.")
+        if archive.testzip() is not None:
+            raise ValueError("The archive contains a damaged file.")
+        try:
+            manifest = json.loads(archive.read("manifest.json").decode("utf-8"))
+            payload = json.loads(archive.read("account-data.json").decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError, KeyError, RuntimeError, RecursionError) as exc:
+            raise ValueError("The archive's account data is not valid UTF-8 JSON.") from exc
+
+        if (not isinstance(manifest, dict) or manifest.get("schema") != "edutoolshub-export"
+                or manifest.get("schema_version") != 2
+                or manifest.get("account_data") != "account-data.json"
+                or not isinstance(payload, dict) or payload.get("schema_version") != 2
+                or not isinstance(payload.get("account"), dict)):
+            raise ValueError("This export version is not supported.")
+
+        model_by_key = dict(DATA_ARCHIVE_MODELS)
+        records = payload.get("records")
+        if not isinstance(records, dict) or set(records) != set(model_by_key):
+            raise ValueError("The export is missing required account records.")
+        record_ids = {}
+        total_records = 0
+        for key, model in DATA_ARCHIVE_MODELS:
+            rows = records.get(key)
+            if not isinstance(rows, list):
+                raise ValueError("The export contains an invalid record list.")
+            expected_fields = {
+                field.name for field in model._meta.concrete_fields
+                if not field.primary_key and field.name != "user"
+            }
+            identifiers = set()
+            for row in rows:
+                if (not isinstance(row, dict) or set(row) != {"id", "fields"}
+                        or type(row["id"]) is not int or row["id"] < 1
+                        or row["id"] in identifiers or not isinstance(row["fields"], dict)
+                        or set(row["fields"]) != expected_fields):
+                    raise ValueError("The export contains an invalid or duplicate record.")
+                identifiers.add(row["id"])
+                total_records += 1
+                if total_records > MAX_ACCOUNT_ARCHIVE_RECORDS:
+                    raise ValueError("The export contains too many account records.")
+            record_ids[model] = identifiers
+
+        for key, model in DATA_ARCHIVE_MODELS:
+            for row in records[key]:
+                for field in model._meta.concrete_fields:
+                    if not field.is_relation or field.name == "user":
+                        continue
+                    related_id = row["fields"].get(field.name)
+                    if related_id is None:
+                        if not field.null:
+                            raise ValueError("The export contains a missing required relationship.")
+                        continue
+                    if type(related_id) is not int or related_id not in record_ids.get(field.remote_field.model, set()):
+                        raise ValueError("The export contains an invalid or foreign record relationship.")
+
+        dependency_graph = {task_id: [] for task_id in record_ids[Todo]}
+        for row in records["task_dependencies"]:
+            todo_id = row["fields"]["todo"]
+            prerequisite_id = row["fields"]["prerequisite"]
+            if todo_id == prerequisite_id:
+                raise ValueError("The export contains an invalid task dependency.")
+            dependency_graph[todo_id].append(prerequisite_id)
+        visited, active = set(), set()
+        for start in dependency_graph:
+            stack = [(start, False)]
+            while stack:
+                node, leaving = stack.pop()
+                if leaving:
+                    active.discard(node)
+                    visited.add(node)
+                elif node in active:
+                    raise ValueError("The export contains a circular task dependency.")
+                elif node not in visited:
+                    active.add(node)
+                    stack.append((node, True))
+                    stack.extend((neighbor, False) for neighbor in dependency_graph[node])
+
+        attachments = manifest.get("attachments")
+        if not isinstance(attachments, list) or len(attachments) > MAX_ACCOUNT_ARCHIVE_MEMBERS - 2:
+            raise ValueError("The export contains an invalid attachment list.")
+        allowed_names = {"manifest.json", "account-data.json"}
+        seen_attachment_ids = set()
+        for item in attachments:
+            required = {"kind", "attachment_id", "parent_id", "path", "original_name", "content_type", "size", "created_at"}
+            if not isinstance(item, dict) or set(item) != required:
+                raise ValueError("The export contains invalid attachment metadata.")
+            kind = item["kind"]
+            parent_id, attachment_id, size = item["parent_id"], item["attachment_id"], item["size"]
+            if (kind not in {"notes", "homework"} or type(parent_id) is not int or parent_id < 1
+                    or type(attachment_id) is not int or attachment_id < 1
+                    or type(size) is not int or not 0 <= size <= 10 * 1024 * 1024
+                    or not isinstance(item["content_type"], str) or len(item["content_type"]) > 80):
+                raise ValueError("The export contains invalid attachment metadata.")
+            if not isinstance(item["created_at"], str):
+                raise ValueError("The export contains an invalid attachment timestamp.")
+            try:
+                attachment_created_at = datetime.fromisoformat(item["created_at"])
+            except ValueError as exc:
+                raise ValueError("The export contains an invalid attachment timestamp.") from exc
+            if timezone.is_naive(attachment_created_at):
+                raise ValueError("The export contains an invalid attachment timestamp.")
+            parent_key = "notes" if kind == "notes" else "homework"
+            if parent_id not in record_ids[model_by_key[parent_key]]:
+                raise ValueError("An attachment points to a record outside this export.")
+            original_name = item["original_name"]
+            if (not isinstance(original_name, str) or not original_name or len(original_name) > 255
+                    or "/" in original_name or "\\" in original_name or "\x00" in original_name):
+                raise ValueError("The export contains an unsafe attachment name.")
+            path = item["path"]
+            suffix = Path(original_name).suffix.lower()
+            if suffix not in {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".txt"}:
+                raise ValueError("The export contains an unsupported attachment type.")
+            expected_path = f"attachments/{kind}/{parent_id}/{attachment_id}{suffix}"
+            if not isinstance(path, str) or path != expected_path or path in allowed_names or path not in names:
+                raise ValueError("The export contains an unsafe attachment path.")
+            key = (kind, attachment_id)
+            if key in seen_attachment_ids or path in allowed_names:
+                raise ValueError("The export contains duplicate attachments.")
+            seen_attachment_ids.add(key)
+            allowed_names.add(path)
+            info = archive.getinfo(path)
+            if info.file_size != size:
+                raise ValueError("An attachment size does not match its manifest.")
+            attachment_upload = SimpleUploadedFile(original_name, archive.read(path))
+            attachment_form = NoteAttachmentForm(files={"file": attachment_upload})
+            if not attachment_form.is_valid() or attachment_form.cleaned_data["content_type"] != item["content_type"]:
+                raise ValueError("An attachment failed the private-file safety checks.")
+        if set(names) != allowed_names:
+            raise ValueError("The archive contains unlisted or missing files.")
+        return raw_archive, payload, manifest
+
+
+def _delete_account_records(user):
+    """Remove only rows owned by user; attachment signals delete files after commit."""
+    for model, filters in [
+        (PracticeQuiz, {"user": user}),
+        (Flashcard, {"user": user}),
+        (StudySession, {"user": user}),
+        (SavedResource, {"user": user}),
+        (CalendarEvent, {"user": user}),
+        (StudyGoal, {"user": user}),
+        (Notification, {"user": user}),
+        (UserPreferences, {"user": user}),
+        (HomeWork, {"user": user}),
+        (Todo, {"user": user}),
+        (Notes, {"user": user}),
+        (NoteFolder, {"user": user}),
+    ]:
+        model.objects.filter(**filters).delete()
+
+
+def _has_cross_owner_account_references(user):
+    """Refuse replacement when cascades could change rows owned by another user."""
+    if (TodoDependency.objects.filter(todo__user=user).exclude(prerequisite__user=user).exists()
+            or TodoDependency.objects.filter(prerequisite__user=user).exclude(todo__user=user).exists()):
+        return True
+    if (HomeworkStep.objects.filter(generated_todo__user=user).exclude(homework__user=user).exists()
+            or StudySession.objects.filter(task__user=user).exclude(user=user).exists()
+            or Todo.objects.filter(recurrence_source__user=user).exclude(user=user).exists()
+            or HomeWork.objects.filter(recurrence_source__user=user).exclude(user=user).exists()
+            or Flashcard.objects.filter(source_note__user=user).exclude(user=user).exists()
+            or PracticeQuiz.objects.filter(source_note__user=user).exclude(user=user).exists()
+            or QuizAttempt.objects.filter(quiz__user=user).exclude(user=user).exists()):
+        return True
+    if (NoteLink.objects.filter(Q(source__user=user) | Q(target__user=user)).exclude(user=user).exists()
+            or NoteLink.objects.filter(user=user).exclude(source__user=user, target__user=user).exists()
+            or Notes.objects.filter(folder__user=user).exclude(user=user).exists()):
+        return True
+    return False
+
+
+def _restore_account_records(user, records):
+    model_maps = {model: {} for _, model in DATA_ARCHIVE_MODELS}
+    pending = []
+    for key, model in DATA_ARCHIVE_MODELS:
+        has_user = any(field.name == "user" for field in model._meta.concrete_fields)
+        for row in records[key]:
+            values = {"user": user} if has_user else {}
+            for field in model._meta.concrete_fields:
+                if field.primary_key or field.name == "user":
+                    continue
+                raw_value = row["fields"][field.name]
+                if field.is_relation:
+                    if raw_value is None:
+                        values[field.name] = None
+                        continue
+                    related = model_maps.get(field.remote_field.model, {}).get(raw_value)
+                    if related is None:
+                        if not field.null:
+                            raise ValueError("The export's record relationships cannot be restored safely.")
+                        values[field.name] = None
+                        pending.append((model, row["id"], field.name, raw_value))
+                    else:
+                        values[field.name] = related
+                else:
+                    values[field.attname] = field.to_python(raw_value)
+            instance = model(**values)
+            instance.full_clean()
+            instance.save(force_insert=True)
+            model_maps[model][row["id"]] = instance
+            auto_values = {}
+            for field in model._meta.concrete_fields:
+                if getattr(field, "auto_now", False) or getattr(field, "auto_now_add", False):
+                    raw_value = row["fields"][field.name]
+                    auto_values[field.attname] = field.to_python(raw_value)
+            if auto_values:
+                model.objects.filter(pk=instance.pk).update(**auto_values)
+
+    for model, old_id, field_name, related_id in pending:
+        instance = model_maps[model][old_id]
+        field = model._meta.get_field(field_name)
+        related = model_maps[field.remote_field.model].get(related_id)
+        if related is None:
+            raise ValueError("The export's record relationships cannot be restored safely.")
+        setattr(instance, field_name, related)
+        instance.save(update_fields=[field_name])
+    return model_maps
+
+
+def _restore_account_attachments(user, archive_bytes, manifest, model_maps, created_files):
+    with zipfile.ZipFile(BytesIO(archive_bytes)) as archive:
+        for item in manifest["attachments"]:
+            content = archive.read(item["path"])
+            upload = SimpleUploadedFile(item["original_name"], content)
+            form_class = NoteAttachmentForm
+            form = form_class(files={"file": upload})
+            if not form.is_valid():
+                raise ValueError("An attachment failed the private-file safety checks.")
+            parent_model = Notes if item["kind"] == "notes" else HomeWork
+            parent = model_maps[parent_model].get(item["parent_id"])
+            if parent is None:
+                raise ValueError("An attachment does not belong to an imported record.")
+            attachment_model = NoteAttachment if item["kind"] == "notes" else HomeworkAttachment
+            parent_field = "note" if item["kind"] == "notes" else "homework"
+            attachment = attachment_model(
+                **{parent_field: parent}, original_name=item["original_name"],
+                content_type=form.cleaned_data["content_type"], size=len(content),
+            )
+            attachment.file.save(item["original_name"], upload, save=False)
+            created_files.append((attachment.file.storage, attachment.file.name))
+            attachment.save(force_insert=True)
+            created_at = datetime.fromisoformat(item["created_at"])
+            attachment_model.objects.filter(pk=attachment.pk).update(created_at=created_at)
+
+
+def _consume_account_import_confirmation(user_id, nonce, archive_digest):
+    """Atomically consume a user/session confirmation; concurrent replays can win once only."""
+    now = timezone.now()
+    return DataImportConfirmation.objects.filter(
+        user_id=user_id, nonce=nonce, archive_sha256=archive_digest,
+        expires_at__gt=now, consumed_at__isnull=True,
+    ).update(consumed_at=now) == 1
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def data_import(request):
+    context = {"validated": False, "error": "", "counts": {}, "confirmation_token": ""}
+    if request.method == "GET":
+        request.session.pop("account_import_confirmation_nonce", None)
+        return render(request, "dashboard/data_import.html", context)
+    upload = request.FILES.get("archive")
+    try:
+        archive_bytes, payload, manifest = _read_account_archive(upload)
+    except (ValueError, TypeError, OverflowError, OSError, zipfile.BadZipFile) as exc:
+        context["error"] = str(exc)
+        return render(request, "dashboard/data_import.html", context, status=400)
+
+    context["validated"] = True
+    context["counts"] = {key: len(rows) for key, rows in payload["records"].items() if rows}
+    archive_digest = hashlib.sha256(archive_bytes).hexdigest()
+    token = request.POST.get("confirmation_token", "")
+    if not token:
+        now = timezone.now()
+        DataImportConfirmation.objects.filter(expires_at__lte=now).delete()
+        confirmation_record = DataImportConfirmation.objects.create(
+            user=request.user, archive_sha256=archive_digest,
+            expires_at=now + timedelta(minutes=15),
+        )
+        nonce = str(confirmation_record.nonce)
+        request.session["account_import_confirmation_nonce"] = nonce
+        context["confirmation_token"] = signing.dumps(
+            {"user_id": request.user.pk, "archive_sha256": archive_digest, "nonce": nonce},
+            salt="edutoolshub.account-data-import",
+        )
+        return render(request, "dashboard/data_import.html", context)
+    try:
+        confirmation = signing.loads(
+            token, salt="edutoolshub.account-data-import", max_age=15 * 60,
+        )
+    except signing.BadSignature:
+        context["error"] = "The confirmation expired or is invalid. Validate the backup again before replacing data."
+        return render(request, "dashboard/data_import.html", context, status=400)
+    if (confirmation.get("user_id") != request.user.pk
+            or confirmation.get("archive_sha256") != archive_digest
+            or not confirmation.get("nonce")
+            or confirmation.get("nonce") != request.session.get("account_import_confirmation_nonce")):
+        request.session.pop("account_import_confirmation_nonce", None)
+        context["error"] = "The selected archive changed after validation. Validate it again before replacing data."
+        return render(request, "dashboard/data_import.html", context, status=400)
+    if request.POST.get("confirm_replace") != "yes":
+        context["confirmation_token"] = token
+        return render(request, "dashboard/data_import.html", context)
+
+    created_files = []
+    try:
+        with transaction.atomic():
+            if not _consume_account_import_confirmation(
+                request.user.pk, confirmation["nonce"], archive_digest,
+            ):
+                raise ValueError("The confirmation has expired or has already been used.")
+            request.session.pop("account_import_confirmation_nonce", None)
+            if _has_cross_owner_account_references(request.user):
+                raise ValueError("The account has an invalid cross-owner relationship.")
+            _delete_account_records(request.user)
+            model_maps = _restore_account_records(request.user, payload["records"])
+            _restore_account_attachments(request.user, archive_bytes, manifest, model_maps, created_files)
+    except (ValueError, TypeError, OverflowError, ValidationError, OSError, DatabaseError) as exc:
+        for storage, name in created_files:
+            storage.delete(name)
+        context["error"] = "The backup could not be restored. Your existing account data was left unchanged."
+        return render(request, "dashboard/data_import.html", context, status=400)
+
+    messages.success(request, "Your account data was restored from the validated backup.")
+    return redirect("profile")
 
 
 @login_required
