@@ -34,7 +34,7 @@
         </div>
     </section>
     {% if active_session %}
-    <section class="card mb-4" aria-labelledby="active-study-title">
+    <section id="active-study-section" class="card mb-4" aria-labelledby="active-study-title">
         <div class="card-body">
             <h2 class="h4" id="active-study-title">Session in progress</h2>
             <p>{{ active_session.subject|default:"Study session" }}{% if active_session.task %} · {{ active_session.task.title }}{% endif %}</p>
@@ -46,18 +46,36 @@
             </div>
         </div>
     </section>
-    <section class="card mb-4" aria-labelledby="timer-title">
+    <section id="study-timer-section" class="card mb-4" aria-labelledby="timer-title">
         <div class="card-body">
-            <h2 class="h5" id="timer-title">Focus countdown</h2>
-            <p class="text-muted">A local timer to help structure this session. The study session itself is saved separately.</p>
-            <div class="d-flex flex-wrap gap-2 align-items-end">
-                <div><label class="form-label" for="timer-minutes">Minutes</label><input class="form-control" id="timer-minutes" type="number" min="1" max="240" value="25"></div>
-                <button class="btn btn-outline-secondary" type="button" data-preset="25">Focus 25</button>
-                <button class="btn btn-outline-secondary" type="button" data-preset="5">Short break 5</button>
-                <button class="btn btn-outline-secondary" type="button" id="start-countdown">Start countdown</button>
-                <button class="btn btn-outline-secondary" type="button" id="reset-countdown">Reset</button>
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                <div><h2 class="h5" id="timer-title">Study timer</h2>
+                    <p class="text-muted">Choose a custom countdown or cycle through Pomodoro focus and break periods.</p>
+                </div>
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="toggle-focus-mode" aria-pressed="false">Enter focus mode</button>
             </div>
-            <p class="h3 font-monospace mt-3 mb-0" id="countdown-display" aria-live="polite">25:00</p>
+            <div class="btn-group mb-3" role="group" aria-label="Timer mode">
+                <button class="btn btn-outline-primary active" type="button" id="countdown-mode" aria-pressed="true">Countdown</button>
+                <button class="btn btn-outline-primary" type="button" id="pomodoro-mode" aria-pressed="false">Pomodoro</button>
+            </div>
+            <div class="d-flex flex-wrap gap-3 align-items-end">
+                <div><label class="form-label" for="timer-minutes">Countdown or focus minutes</label><input class="form-control" id="timer-minutes" type="number" min="1" max="240" value="25" inputmode="numeric"></div>
+                <div id="pomodoro-break-settings" hidden><label class="form-label" for="pomodoro-break-minutes">Short break minutes</label><input class="form-control" id="pomodoro-break-minutes" type="number" min="1" max="60" value="5" inputmode="numeric"></div>
+                <div id="pomodoro-long-break-settings" hidden><label class="form-label" for="pomodoro-long-break-minutes">Long break minutes</label><input class="form-control" id="pomodoro-long-break-minutes" type="number" min="1" max="120" value="15" inputmode="numeric"></div>
+                <div class="d-flex flex-wrap gap-2">
+                    <button class="btn btn-outline-secondary" type="button" data-preset="25" data-preset-label="Focus 25">Focus 25</button>
+                    <button class="btn btn-outline-secondary" type="button" data-preset="5" data-preset-label="Short break 5">Short break 5</button>
+                </div>
+            </div>
+            <p class="h6 mt-3 mb-1" id="timer-phase" aria-live="polite">Custom countdown</p>
+            <p class="display-5 font-monospace mb-3" id="countdown-display" aria-live="off" role="timer" aria-label="Time remaining">25:00</p>
+            <p class="visually-hidden" id="timer-announcement" aria-live="polite" aria-atomic="true"></p>
+            <div class="d-flex flex-wrap gap-2">
+                <button class="btn btn-primary" type="button" id="start-countdown">Start countdown</button>
+                <button class="btn btn-outline-primary" type="button" id="pause-countdown">Pause timer</button>
+                <button class="btn btn-outline-secondary" type="button" id="reset-countdown">Reset</button>
+                <button class="btn btn-outline-secondary" type="button" id="skip-phase" hidden>Skip phase</button>
+            </div>
         </div>
     </section>
     {% else %}
@@ -98,17 +116,148 @@
   const minutes = document.getElementById('timer-minutes');
   const display = document.getElementById('countdown-display');
   if (!minutes || !display) return;
-  let remaining = Number(minutes.value) * 60, timer = null;
-  const drawCountdown = () => { display.textContent = `${String(Math.floor(remaining / 60)).padStart(2,'0')}:${String(remaining % 60).padStart(2,'0')}`; };
-  document.querySelectorAll('[data-preset]').forEach(button => button.addEventListener('click', () => { minutes.value = button.dataset.preset; remaining = Number(minutes.value) * 60; drawCountdown(); }));
-  document.getElementById('start-countdown').addEventListener('click', () => {
-    if (timer) { clearInterval(timer); timer = null; }
-    remaining = Math.min(240, Math.max(1, Number(minutes.value) || 25)) * 60; drawCountdown();
-    timer = window.setInterval(() => { if (remaining <= 0) { clearInterval(timer); timer = null; display.textContent = 'Time is up'; return; } remaining -= 1; drawCountdown(); }, 1000);
+  const shortBreak = document.getElementById('pomodoro-break-minutes');
+  const longBreak = document.getElementById('pomodoro-long-break-minutes');
+  const phaseLabel = document.getElementById('timer-phase');
+  const announcement = document.getElementById('timer-announcement');
+  const startButton = document.getElementById('start-countdown');
+  const pauseButton = document.getElementById('pause-countdown');
+  const skipButton = document.getElementById('skip-phase');
+  const breakSettings = document.getElementById('pomodoro-break-settings');
+  const longBreakSettings = document.getElementById('pomodoro-long-break-settings');
+  const countdownMode = document.getElementById('countdown-mode');
+  const pomodoroMode = document.getElementById('pomodoro-mode');
+  let mode = 'countdown';
+  let phase = 'focus';
+  let focusRounds = 0;
+  let remaining = 25 * 60;
+  let deadline = null;
+  let interval = null;
+  let isRunning = false;
+  const monotonicNow = () => window.performance.now();
+
+  const clampMinutes = (input, maximum, fallback) => Math.min(maximum, Math.max(1, Number(input.value) || fallback));
+  const durationForPhase = () => {
+    if (phase === 'short-break') return clampMinutes(shortBreak, 60, 5) * 60;
+    if (phase === 'long-break') return clampMinutes(longBreak, 120, 15) * 60;
+    return clampMinutes(minutes, 240, 25) * 60;
+  };
+  const phaseText = () => {
+    if (mode === 'countdown') return 'Custom countdown';
+    if (phase === 'focus') return `Focus · round ${(focusRounds % 4) + 1} of 4`;
+    if (phase === 'short-break') return `Short break · after focus round ${focusRounds % 4} of 4`;
+    return 'Long break · four focus rounds complete';
+  };
+  const draw = () => {
+    const safeRemaining = Math.max(0, remaining);
+    display.textContent = `${String(Math.floor(safeRemaining / 60)).padStart(2, '0')}:${String(safeRemaining % 60).padStart(2, '0')}`;
+    display.setAttribute('aria-label', `${Math.floor(safeRemaining / 60)} minutes ${safeRemaining % 60} seconds remaining`);
+    phaseLabel.textContent = phaseText();
+  };
+  const clearTimer = () => {
+    if (interval !== null) window.clearInterval(interval);
+    interval = null;
+    isRunning = false;
+  };
+  const chooseNextPhase = (announce = true) => {
+    if (mode !== 'pomodoro') return;
+    if (phase === 'focus') {
+      focusRounds += 1;
+      phase = focusRounds % 4 === 0 ? 'long-break' : 'short-break';
+      remaining = durationForPhase();
+    } else {
+      phase = 'focus';
+      remaining = durationForPhase();
+    }
+    draw();
+    announcement.textContent = announce ? `${phaseText()} is ready. Start the next timer when you are ready.` : '';
+  };
+  const tick = () => {
+    remaining = Math.max(0, Math.ceil((deadline - monotonicNow()) / 1000));
+    draw();
+    if (remaining !== 0) return;
+    clearTimer();
+    if (mode === 'pomodoro') chooseNextPhase();
+    else announcement.textContent = 'Countdown complete. Time is up.';
+  };
+  const start = () => {
+    if (isRunning) return;
+    if (remaining <= 0) remaining = durationForPhase();
+    deadline = monotonicNow() + remaining * 1000;
+    isRunning = true;
+    interval = window.setInterval(tick, 250);
+    announcement.textContent = `${phaseText()} timer started.`;
+  };
+  const pause = () => {
+    if (isRunning) {
+      remaining = Math.max(0, Math.ceil((deadline - monotonicNow()) / 1000));
+      clearTimer();
+      pauseButton.textContent = 'Resume timer';
+      announcement.textContent = 'Timer paused.';
+      draw();
+    } else if (pauseButton.textContent === 'Resume timer') {
+      pauseButton.textContent = 'Pause timer';
+      start();
+    }
+  };
+  const reset = () => {
+    clearTimer();
+    pauseButton.textContent = 'Pause timer';
+    remaining = durationForPhase();
+    announcement.textContent = 'Timer reset.';
+    draw();
+  };
+  const setMode = nextMode => {
+    clearTimer();
+    mode = nextMode;
+    phase = 'focus';
+    focusRounds = 0;
+    remaining = durationForPhase();
+    pauseButton.textContent = 'Pause timer';
+    breakSettings.hidden = mode !== 'pomodoro';
+    longBreakSettings.hidden = mode !== 'pomodoro';
+    skipButton.hidden = mode !== 'pomodoro';
+    countdownMode.classList.toggle('active', mode === 'countdown');
+    countdownMode.setAttribute('aria-pressed', String(mode === 'countdown'));
+    pomodoroMode.classList.toggle('active', mode === 'pomodoro');
+    pomodoroMode.setAttribute('aria-pressed', String(mode === 'pomodoro'));
+    startButton.textContent = mode === 'pomodoro' ? 'Start Pomodoro' : 'Start countdown';
+    announcement.textContent = mode === 'pomodoro' ? 'Pomodoro mode selected.' : 'Custom countdown mode selected.';
+    draw();
+  };
+
+  document.querySelectorAll('[data-preset]').forEach(button => button.addEventListener('click', () => {
+    if (button.dataset.presetLabel.startsWith('Short break')) {
+      if (mode === 'pomodoro') {
+        shortBreak.value = button.dataset.preset;
+        if (phase === 'short-break') reset();
+      } else {
+        minutes.value = button.dataset.preset;
+        reset();
+      }
+    } else {
+      minutes.value = button.dataset.preset;
+      if (phase === 'focus' || mode === 'countdown') reset();
+    }
+  }));
+  [minutes, shortBreak, longBreak].forEach(input => input.addEventListener('change', () => {
+    input.value = clampMinutes(input, input === shortBreak ? 60 : input === longBreak ? 120 : 240, 25);
+    if (!isRunning && ((input === minutes && phase === 'focus') || (input === shortBreak && phase === 'short-break') || (input === longBreak && phase === 'long-break') || mode === 'countdown')) reset();
+  }));
+  startButton.addEventListener('click', start);
+  pauseButton.addEventListener('click', pause);
+  document.getElementById('reset-countdown').addEventListener('click', reset);
+  countdownMode.addEventListener('click', () => setMode('countdown'));
+  pomodoroMode.addEventListener('click', () => setMode('pomodoro'));
+  skipButton.addEventListener('click', () => { if (mode === 'pomodoro') { clearTimer(); pauseButton.textContent = 'Pause timer'; chooseNextPhase(); announcement.textContent = `${phaseText()} selected. Timer skipped.`; } });
+  const focusButton = document.getElementById('toggle-focus-mode');
+  focusButton.addEventListener('click', () => {
+    const enabled = document.querySelector('main').classList.toggle('study-focus-mode');
+    focusButton.setAttribute('aria-pressed', String(enabled));
+    focusButton.textContent = enabled ? 'Exit focus mode' : 'Enter focus mode';
+    if (!enabled) focusButton.focus();
   });
-  document.getElementById('reset-countdown').addEventListener('click', () => { if (timer) clearInterval(timer); timer = null; remaining = Number(minutes.value || 25) * 60; drawCountdown(); });
-  minutes.addEventListener('change', () => { remaining = Math.min(240, Math.max(1, Number(minutes.value) || 25)) * 60; drawCountdown(); });
-  drawCountdown();
+  draw();
 })();
 </script>
 {% endblock content %}

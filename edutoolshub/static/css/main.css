@@ -96,6 +96,12 @@ input,textarea,select,.list-group-item,.table{background-color:var(--surface);co
 .account-img{width:120px;height:120px;border-radius:999px;object-fit:cover}
 .account-heading{font-size:1.8rem;font-weight:600}
 
+/* Keep focus mode limited to the active session and its timer. */
+main.study-focus-mode{max-width:54rem}
+main.study-focus-mode>:not(#active-study-section):not(#study-timer-section){display:none!important}
+main.study-focus-mode #study-timer-section{min-height:50vh;display:flex;align-items:center}
+main.study-focus-mode #study-timer-section .card-body{width:100%}
+
 /* Responsive tweaks */
 @media (max-width:768px){main{padding:1rem}.card-img-top{height:160px}}
 
