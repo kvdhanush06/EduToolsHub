@@ -2444,7 +2444,7 @@ def flashcards(request):
         "form": form,
         "due_cards": due_cards.select_related("source_note")[:50],
         "due_count": due_cards.count(),
-        "cards": cards.select_related("source_note")[:100],
+        "cards": cards.select_related("source_note").prefetch_related("reviews")[:100],
     })
 
 
@@ -2515,7 +2515,7 @@ def reschedule_flashcard(request, pk):
         "form": FlashcardForm(user=request.user),
         "due_cards": due_cards.select_related("source_note")[:50],
         "due_count": due_cards.count(),
-        "cards": cards.select_related("source_note")[:100],
+        "cards": cards.select_related("source_note").prefetch_related("reviews")[:100],
         "reschedule_card_id": card.pk,
         "reschedule_form": form,
         "reschedule_errors": form.errors.get("due_at", []),
