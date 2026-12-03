@@ -1791,16 +1791,22 @@ def data_export(request):
     """Download a JSON archive containing only the signed-in user's records."""
     user = request.user
     notes = Notes.objects.filter(user=user).prefetch_related(
-        "outgoing_links__target", "revisions"
+        "outgoing_links__target", "revisions", "attachments"
     ).order_by("pk")
-    homeworks = HomeWork.objects.filter(user=user).prefetch_related("steps").order_by("pk")
+    homeworks = HomeWork.objects.filter(user=user).prefetch_related("steps", "attachments").order_by("pk")
     todos = Todo.objects.filter(user=user).prefetch_related(
         "subtasks", "dependencies__prerequisite"
     ).order_by("pk")
     payload = {
         "schema_version": 2,
         "exported_at": timezone.now().isoformat(),
-        "account": {"username": user.get_username(), "email": user.email},
+        "account": {
+            "username": user.get_username(),
+            "email": user.email,
+            "first_name": user.first_name,
+            "last_name": user.last_name,
+            "date_joined": user.date_joined.isoformat(),
+        },
         "records": _export_model_records(user),
         "flashcards": [
             {"question": card.question, "answer": card.answer, "subject": card.subject,
@@ -1841,6 +1847,15 @@ def data_export(request):
                     for revision in item.revisions.all()
                 ],
                 "updated_at": item.updated_at.isoformat(),
+                "attachments": [
+                    {
+                        "original_name": attachment.original_name,
+                        "content_type": attachment.content_type,
+                        "size": attachment.size,
+                        "created_at": attachment.created_at.isoformat(),
+                    }
+                    for attachment in item.attachments.all()
+                ],
             }
             for item in notes
         ],
@@ -1856,9 +1871,19 @@ def data_export(request):
                 "priority": item.priority,
                 "estimated_minutes": item.estimated_minutes,
                 "is_finished": item.is_finished,
+                "is_archived": item.is_archived,
                 "requirements": [
                     {"title": step.title, "is_finished": step.is_finished, "position": step.position}
                     for step in item.steps.all()
+                ],
+                "attachments": [
+                    {
+                        "original_name": attachment.original_name,
+                        "content_type": attachment.content_type,
+                        "size": attachment.size,
+                        "created_at": attachment.created_at.isoformat(),
+                    }
+                    for attachment in item.attachments.all()
                 ],
             }
             for item in homeworks
@@ -1876,6 +1901,8 @@ def data_export(request):
                 "estimated_minutes": item.estimated_minutes,
                 "is_finished": item.is_finished,
                 "is_archived": item.is_archived,
+                "status": item.status,
+                "position": item.position,
                 "subtasks": [
                     {"title": child.title, "is_finished": child.is_finished, "position": child.position}
                     for child in item.subtasks.all()
@@ -1906,6 +1933,8 @@ def data_export(request):
                 "collection": item.collection,
                 "is_favorite": item.is_favorite,
                 "created_at": item.created_at.isoformat(),
+                "last_accessed_at": item.last_accessed_at.isoformat()
+                if item.last_accessed_at else None,
             }
             for item in SavedResource.objects.filter(user=user).order_by("pk")
         ],
@@ -1939,6 +1968,9 @@ def data_export(request):
                 "daily_summary": user.preferences.daily_summary,
                 "weekly_summary": user.preferences.weekly_summary,
                 "reminder_minutes": user.preferences.reminder_minutes,
+                "timezone": user.preferences.timezone,
+                "theme": user.preferences.theme,
+                "onboarding_complete": user.preferences.onboarding_complete,
                 "academic_level": user.preferences.academic_level,
                 "subjects": user.preferences.subjects,
                 "preferred_study_start": user.preferences.preferred_study_start.isoformat()
