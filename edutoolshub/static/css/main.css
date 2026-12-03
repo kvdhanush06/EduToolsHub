@@ -46,6 +46,10 @@ main{flex:1}
 .navbar{background:var(--surface);box-shadow:0 2px 10px rgba(15,23,36,0.08);backdrop-filter: blur(4px);position:relative;z-index:1050}
 .navbar .nav-link{color:var(--muted);padding:.5rem .75rem}
 .navbar .nav-link.active{color:var(--accent);font-weight:600}
+/* The navbar is deliberately white in both themes, so keep its links dark enough
+   for WCAG AA contrast regardless of the page's selected theme. */
+.navbar.navbar-light .navbar-nav .nav-link{color:#334155}
+.navbar.navbar-light .navbar-nav .nav-link.active{color:#006b6e}
 
 /* Logout is a POST form (Django >= 5.0 rejects GET logout);
    style the submit button so it matches the surrounding nav links. */

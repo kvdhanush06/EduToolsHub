@@ -69,13 +69,14 @@
 </main>
 {% else %}
 <section class="container text-center">
-  <h3 class="mb-2">Welcome {{ username }}</h3>
+  <h1 class="h2 mb-2">Welcome to EduToolsHub</h1>
+  <p class="text-muted mb-4">Plan your study, organize assignments, and find resources for your next step.</p>
   <hr class="mb-4" />
   <div class="row g-4">
     <div class="col-12 col-sm-6 col-md-4 col-lg-3 d-flex">
       <a href="{% url 'todo' %}" class="w-100 text-decoration-none">
         <div class="card h-100">
-          <img class="card-img-top" src="{% static 'images/todo.jpg' %}" alt="Notes image">
+          <img class="card-img-top" src="{% static 'images/todo.jpg' %}" alt="">
           <div class="card-body d-flex flex-column">
             <h5 class="card-title">To Do</h5>
             <p class="mb-0 mt-auto">Add your to-do lists for your day and remove them as you finish.</p>
@@ -86,7 +87,7 @@
     <div class="col-12 col-sm-6 col-md-4 col-lg-3 d-flex">
       <a href="{% url 'notes' %}" class="w-100 text-decoration-none">
         <div class="card h-100">
-          <img class="card-img-top" src="{% static 'images/notes.jpg' %}" alt="Notes image">
+          <img class="card-img-top" src="{% static 'images/notes.jpg' %}" alt="">
           <div class="card-body d-flex flex-column">
             <h5 class="card-title">Notes</h5>
             <p class="mb-0 mt-auto">Create Notes to refer them later.</p>
@@ -97,7 +98,7 @@
     <div class="col-12 col-sm-6 col-md-4 col-lg-3 d-flex">
       <a href="{% url 'homework' %}" class="w-100 text-decoration-none">
         <div class="card h-100">
-          <img class="card-img-top" src="{% static 'images/homework.jpg' %}" alt="Notes image">
+          <img class="card-img-top" src="{% static 'images/homework.jpg' %}" alt="">
           <div class="card-body d-flex flex-column">
             <h5 class="card-title">Homework</h5>
             <p class="mb-0 mt-auto">Add homeworks and assign them deadlines. They will be displayed prioritized by deadlines.</p>
@@ -108,7 +109,7 @@
     <div class="col-12 col-sm-6 col-md-4 col-lg-3 d-flex">
       <a href="{% url 'wiki' %}" class="w-100 text-decoration-none">
         <div class="card h-100">
-          <img class="card-img-top" src="{% static 'images/wiki.jpg' %}" alt="Notes image">
+          <img class="card-img-top" src="{% static 'images/wiki.jpg' %}" alt="">
           <div class="card-body d-flex flex-column">
             <h5 class="card-title">Wikipedia</h5>
             <p class="mb-0 mt-auto">Search the topics you want in Wikipedia.</p>
@@ -121,7 +122,7 @@
       <div class="col-12 col-sm-6 col-md-4 col-lg-3 d-flex">
         <a href="{% url 'dictionary' %}" class="w-100 text-decoration-none">
           <div class="card h-100">
-            <img class="card-img-top" src="{% static 'images/dictionary.jpg' %}" alt="Notes image">
+            <img class="card-img-top" src="{% static 'images/dictionary.jpg' %}" alt="">
             <div class="card-body d-flex flex-column">
               <h5 class="card-title">Dictionary</h5>
               <p class="mb-0 mt-auto">Search for meanings, synonyms, phonetics.</p>
@@ -132,7 +133,7 @@
       <div class="col-12 col-sm-6 col-md-4 col-lg-3 d-flex">
         <a href="{% url 'youtube' %}" class="w-100 text-decoration-none">
           <div class="card h-100">
-            <img class="card-img-top" src="{% static 'images/youtube.jpg' %}" alt="Notes image">
+            <img class="card-img-top" src="{% static 'images/youtube.jpg' %}" alt="">
             <div class="card-body d-flex flex-column">
               <h5 class="card-title">Youtube</h5>
               <p class="mb-0 mt-auto">Search Youtube and select your desired video to play it on youtube.</p>
@@ -143,7 +144,7 @@
       <div class="col-12 col-sm-6 col-md-4 col-lg-3 d-flex">
         <a href="{% url 'books' %}" class="w-100 text-decoration-none">
           <div class="card h-100">
-            <img class="card-img-top" src="{% static 'images/books.jpg' %}" alt="Notes image">
+            <img class="card-img-top" src="{% static 'images/books.jpg' %}" alt="">
             <div class="card-body d-flex flex-column">
               <h5 class="card-title">Books</h5>
               <p class="mb-0 mt-auto">Browse books from a list of neatly organized book menu.</p>
@@ -154,7 +155,7 @@
       <div class="col-12 col-sm-6 col-md-4 col-lg-3 d-flex">
         <a href="{% url 'conversion' %}" class="w-100 text-decoration-none">
           <div class="card h-100">
-            <img class="card-img-top" src="{% static 'images/conversion.jpg' %}" alt="Notes image">
+            <img class="card-img-top" src="{% static 'images/conversion.jpg' %}" alt="">
             <div class="card-body d-flex flex-column">
               <h5 class="card-title">Conversion</h5>
               <p class="mb-0 mt-auto">Check out the conversion table that helps you to convert measurements to more familiar ones of your choice.</p>
