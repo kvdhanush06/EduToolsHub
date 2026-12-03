@@ -7,9 +7,11 @@ SCHEDULER_VERSION = "edutoolshub-sm2-v1"
 RATINGS = {"again", "hard", "good", "easy"}
 
 
-def next_schedule(card, rating, reviewed_at=None):
+def next_schedule(card, rating, reviewed_at=None, max_interval_days=3650):
     if rating not in RATINGS:
         raise ValueError("Unsupported review rating.")
+    if not isinstance(max_interval_days, int) or not 1 <= max_interval_days <= 3650:
+        raise ValueError("Maximum interval must be from 1 to 3650 days.")
     ease = card.ease_factor
     repetitions = card.repetitions
     interval = card.interval_days
@@ -28,5 +30,6 @@ def next_schedule(card, rating, reviewed_at=None):
         repetitions += 1
         ease = min(350, ease + 15)
     reviewed_at = reviewed_at or timezone.now()
-    return {"interval_days": min(interval, 3650), "ease_factor": ease,
-            "repetitions": repetitions, "due_at": reviewed_at + timedelta(days=min(interval, 3650))}
+    interval = min(interval, max_interval_days)
+    return {"interval_days": interval, "ease_factor": ease,
+            "repetitions": repetitions, "due_at": reviewed_at + timedelta(days=interval)}

@@ -1980,6 +1980,7 @@ def data_export(request):
                 "reminder_minutes": user.preferences.reminder_minutes,
                 "daily_review_target": user.preferences.daily_review_target,
                 "daily_new_card_target": user.preferences.daily_new_card_target,
+                "flashcard_max_interval_days": user.preferences.flashcard_max_interval_days,
                 "timezone": user.preferences.timezone,
                 "theme": user.preferences.theme,
                 "onboarding_complete": user.preferences.onboarding_complete,
@@ -2147,6 +2148,7 @@ def _read_account_archive(upload):
                 for field_name, default_value in (
                     ("daily_review_target", 100),
                     ("daily_new_card_target", 20),
+                    ("flashcard_max_interval_days", 3650),
                 ):
                     if field_name in expected_fields:
                         legacy_optional_fields.add(field_name)
@@ -2567,6 +2569,7 @@ def _flashcard_review_context(user, form, reschedule_form=None, reschedule_card_
         "reviews_completed_today": reviews_completed_today,
         "reviews_remaining_today": reviews_remaining_today,
         "daily_new_card_target": preferences.daily_new_card_target,
+        "flashcard_max_interval_days": preferences.flashcard_max_interval_days,
         "new_cards_introduced_today": new_cards_introduced_today,
         "new_cards_remaining_today": new_cards_remaining_today,
         "cards": cards.select_related("source_note").prefetch_related("reviews")[:100],
@@ -2600,7 +2603,11 @@ def review_flashcard(request, pk):
             defaults={"rating": rating, "scheduler_version": SCHEDULER_VERSION},
         )
         if created:
-            schedule = next_schedule(card, rating, reviewed_at=review.reviewed_at)
+            preferences = UserPreferences.objects.filter(user=request.user).first() or UserPreferences()
+            schedule = next_schedule(
+                card, rating, reviewed_at=review.reviewed_at,
+                max_interval_days=preferences.flashcard_max_interval_days,
+            )
             for field, value in schedule.items():
                 setattr(card, field, value)
             card.save(update_fields=list(schedule))

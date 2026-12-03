@@ -158,6 +158,7 @@ class FlashcardForm(forms.ModelForm):
 class UserPreferencesForm(forms.ModelForm):
     timezone = forms.ChoiceField(choices=[])
     reminder_minutes = forms.IntegerField(min_value=5, max_value=10080, required=False)
+    flashcard_max_interval_days = forms.IntegerField(min_value=1, max_value=3650, required=False)
 
     class Meta:
         model = UserPreferences
@@ -166,7 +167,7 @@ class UserPreferencesForm(forms.ModelForm):
             "exam_reminders", "calendar_event_reminders", "study_reminders",
             "daily_summary", "weekly_summary", "reminder_minutes", "academic_level", "subjects",
             "preferred_study_start", "preferred_study_end", "daily_review_target",
-            "daily_new_card_target",
+            "daily_new_card_target", "flashcard_max_interval_days",
         ]
 
     def __init__(self, *args, **kwargs):
@@ -178,6 +179,12 @@ class UserPreferencesForm(forms.ModelForm):
 
     def clean_reminder_minutes(self):
         return self.cleaned_data.get("reminder_minutes") or self.instance.reminder_minutes or 60
+
+    def clean_flashcard_max_interval_days(self):
+        return (
+            self.cleaned_data.get("flashcard_max_interval_days")
+            or self.instance.flashcard_max_interval_days or 3650
+        )
 
 
 class StudySessionForm(forms.ModelForm):

@@ -8,6 +8,7 @@
     <p class="small" aria-live="polite">
         Today: {{ reviews_completed_today }} of {{ daily_review_target }} reviews used; {{ new_cards_introduced_today }} of {{ daily_new_card_target }} new cards introduced.
         <a href="{% url 'preferences' %}">Change daily targets</a>.
+        Maximum interval: {{ flashcard_max_interval_days }} day{{ flashcard_max_interval_days|pluralize }}.
         {% if deferred_due_count %} {{ deferred_due_count }} additional due cards are outside today’s remaining targets.{% endif %}
     </p>
     <ul class="list-inline" aria-label="Review queue state counts">

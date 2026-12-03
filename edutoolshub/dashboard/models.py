@@ -444,12 +444,19 @@ class UserPreferences(models.Model):
     reminder_minutes = models.PositiveSmallIntegerField(default=60)
     daily_review_target = models.PositiveSmallIntegerField(default=100)
     daily_new_card_target = models.PositiveSmallIntegerField(default=20)
+    flashcard_max_interval_days = models.PositiveSmallIntegerField(default=3650)
     academic_level = models.CharField(max_length=20, choices=ACADEMIC_LEVEL_CHOICES, blank=True, default="")
     subjects = models.CharField(max_length=500, blank=True, default="")
     preferred_study_start = models.TimeField(null=True, blank=True)
     preferred_study_end = models.TimeField(null=True, blank=True)
     onboarding_complete = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(
+            condition=models.Q(flashcard_max_interval_days__gte=1, flashcard_max_interval_days__lte=3650),
+            name="dashboard_pref_card_interval_range",
+        )]
 
     def __str__(self):
         return f"Preferences for {self.user.get_username()}"
