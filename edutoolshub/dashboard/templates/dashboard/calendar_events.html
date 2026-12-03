@@ -4,7 +4,7 @@
 {% block content %}
 <main class="container py-4" style="max-width: 48rem">
     <h1 class="h2">{% if event %}Edit{% else %}Add{% endif %} calendar event</h1>
-    <form method="post" action="{% url 'calendar-event-create' %}" novalidate>
+    <form method="post" action="{% if event %}{% url 'calendar-event-edit' event.pk %}{% else %}{% url 'calendar-event-create' %}{% endif %}" novalidate>
         {% csrf_token %}{{ form|crispy }}
         <button class="btn btn-primary" type="submit">{% if event %}Save changes{% else %}Save event{% endif %}</button>
         <a class="btn btn-link" href="{% url 'todo-calendar' %}">Cancel</a>

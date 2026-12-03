@@ -59,6 +59,7 @@ urlpatterns = [
     path("todo/calendar/", views.todo_calendar, name="todo-calendar"),
     path("calendar/events/create/", views.calendar_event_create, name="calendar-event-create"),
     path("calendar/events/<int:pk>/edit/", views.calendar_event_edit, name="calendar-event-edit"),
+    path("calendar/events/<int:pk>/reschedule/", views.calendar_event_reschedule, name="calendar-event-reschedule"),
     path("calendar/events/<int:pk>/delete/", views.calendar_event_delete, name="calendar-event-delete"),
     path("calendar/import/", views.calendar_import, name="calendar-import"),
     path("calendar/export.ics", views.calendar_export, name="calendar-export"),

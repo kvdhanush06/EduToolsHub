@@ -30,14 +30,14 @@ from django.utils import timezone
 from django.views import generic
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .forms import (CalendarImportForm, ConversationLengthForm, ConversationMassForm, FlashcardForm, HomeworkAttachmentForm, NoteAttachmentForm, NoteFolderForm, PracticeQuizForm,
+from .forms import (CalendarEventRescheduleForm, CalendarImportForm, ConversationLengthForm, ConversationMassForm, FlashcardForm, HomeworkAttachmentForm, NoteAttachmentForm, NoteFolderForm, PracticeQuizForm,
                     AccountDeletionForm, CalendarEventForm, ConversionForm, DashboardForm, HomeWorkForm,
                     HomeworkStepForm, NotesForm, StudyGoalForm, StudySessionForm,
                     OnboardingForm, ToDoForm, TodoDependencyForm, TodoSubtaskForm,
                     UserPreferencesForm, UserRegistrationForm)
 from .models import CalendarEvent, DataImportConfirmation, Flashcard, FlashcardReview, HomeWork, HomeworkAttachment, HomeworkStep, NoteAttachment, NoteFolder, NoteLink, Notes, NoteRevision, Notification, PracticeQuestion, PracticeQuiz, QuizAttempt, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
 from .markdown_service import render_markdown
-from .calendar_recurrence import event_occurrences
+from .calendar_recurrence import event_occurrences, reschedule_event_series
 from .ics_import import MAX_ICS_BYTES, parse_ics_events
 from .search_query import filter_all_tokens
 from .services import (convert_length, convert_mass, lookup_dictionary,
@@ -1059,6 +1059,22 @@ def calendar_event_edit(request, pk):
     else:
         form = CalendarEventForm(user=request.user, instance=event)
     return render(request, "dashboard/calendar_events.html", {"form": form, "event": event})
+
+
+@login_required
+@require_POST
+def calendar_event_reschedule(request, pk):
+    event = get_object_or_404(CalendarEvent, pk=pk, user=request.user)
+    form = CalendarEventRescheduleForm(request.POST)
+    if not form.is_valid():
+        return HttpResponseBadRequest("Choose a valid calendar date to move this event.")
+    target_date = form.cleaned_data["date"]
+    try:
+        reschedule_event_series(event, target_date)
+    except ValueError as exc:
+        return HttpResponseBadRequest(str(exc))
+    messages.success(request, "The event and its full recurring series were moved.")
+    return redirect(f"{reverse('todo-calendar')}?month={target_date:%Y-%m}")
 
 
 @login_required

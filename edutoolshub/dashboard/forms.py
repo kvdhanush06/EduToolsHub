@@ -49,6 +49,13 @@ class CalendarImportForm(forms.Form):
         return upload
 
 
+class CalendarEventRescheduleForm(forms.Form):
+    date = forms.DateField(
+        input_formats=["%Y-%m-%d"],
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+
+
 class NotesForm(forms.ModelForm):
     class Meta:
         model = Notes

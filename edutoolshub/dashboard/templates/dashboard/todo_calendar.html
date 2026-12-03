@@ -39,7 +39,7 @@
                 {% for week in weeks %}
                 <tr>
                     {% for day in week %}
-                    <td class="{% if not day.in_month %}text-muted bg-light{% endif %}" aria-label="{{ day.date|date:'l, F j' }}">
+                    <td class="{% if not day.in_month %}text-muted bg-light{% endif %}" aria-label="{{ day.date|date:'l, F j' }}" data-calendar-date="{{ day.date|date:'Y-m-d' }}">
                         <h3 class="h6">{{ day.date|date:"j" }}</h3>
                         {% if day.tasks %}
                         <ul class="list-unstyled mb-0">
@@ -52,7 +52,7 @@
                         </ul>
                         {% else %}<span class="visually-hidden">No tasks due</span>{% endif %}
                         {% if day.events %}<ul class="list-unstyled mb-0 border-top mt-2 pt-2" aria-label="Calendar events">
-                            {% for event in day.events %}<li class="mb-2"><a href="{% url 'calendar-event-edit' event.pk %}"><strong>{{ event.title }}</strong></a><small class="d-block">{{ event.get_category_display }}{% if not event.is_all_day %} · {{ event.starts_at|date:"g:i A" }}{% endif %}</small>
+                            {% for event in day.events %}<li class="mb-2"><a href="{% url 'calendar-event-edit' event.pk %}" draggable="true" data-calendar-event="true" data-reschedule-url="{% url 'calendar-event-reschedule' event.pk %}" aria-describedby="calendar-move-help"><strong>{{ event.title }}</strong></a><small class="d-block">{{ event.get_category_display }}{% if not event.is_all_day %} · {{ event.starts_at|date:"g:i A" }}{% endif %}</small>
                                 <form method="post" action="{% url 'calendar-event-delete' event.pk %}">{% csrf_token %}<button class="btn btn-sm btn-link text-danger p-0" type="submit">Delete event</button></form></li>{% endfor %}
                         </ul>{% endif %}
                     </td>
@@ -64,12 +64,43 @@
     </div>
     {% else %}
     <section aria-label="Tasks and events this {{ calendar_mode }}">
-        {% for day in days %}<article class="border rounded p-3 mb-3"><h3 class="h5">{{ day.date|date:"l, F j" }}</h3>
+        {% for day in days %}<article class="border rounded p-3 mb-3" data-calendar-date="{{ day.date|date:'Y-m-d' }}"><h3 class="h5">{{ day.date|date:"l, F j" }}</h3>
             {% if day.tasks %}<h4 class="h6">Tasks</h4><ul>{% for task in day.tasks %}<li><a href="{% url 'edit-todo' task.pk %}">{{ task.title }}</a>{% if task.due %} · {{ task.due|date:"g:i A" }}{% endif %} · {{ task.get_priority_display }}</li>{% endfor %}</ul>{% endif %}
-            {% if day.events %}<h4 class="h6">Events</h4><ul>{% for event in day.events %}<li><a href="{% url 'calendar-event-edit' event.pk %}">{{ event.title }}</a>{% if not event.is_all_day %} · {{ event.starts_at|date:"g:i A" }}{% endif %} · {{ event.get_category_display }}</li>{% endfor %}</ul>{% endif %}
+            {% if day.events %}<h4 class="h6">Events</h4><ul>{% for event in day.events %}<li><a href="{% url 'calendar-event-edit' event.pk %}" draggable="true" data-calendar-event="true" data-reschedule-url="{% url 'calendar-event-reschedule' event.pk %}" aria-describedby="calendar-move-help">{{ event.title }}</a>{% if not event.is_all_day %} · {{ event.starts_at|date:"g:i A" }}{% endif %} · {{ event.get_category_display }}</li>{% endfor %}</ul>{% endif %}
             {% if not day.tasks and not day.events %}<p class="text-muted mb-0">Nothing scheduled.</p>{% endif %}
         </article>{% endfor %}
     </section>
     {% endif %}
+    <p id="calendar-move-help" class="small text-muted">Drag an event to another date to move its full recurring series. Keyboard and touch users can open the event and change its dates in the edit form.</p>
+    <form id="calendar-reschedule-form" method="post" hidden>{% csrf_token %}<input type="hidden" name="date" value=""></form>
 </main>
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    const calendar = document.querySelector('[data-calendar-date]')?.closest('main');
+    const form = document.getElementById('calendar-reschedule-form');
+    if (!calendar || !form) return;
+    let draggedEvent = null;
+    calendar.addEventListener('dragstart', function (event) {
+      const link = event.target.closest('[data-calendar-event]');
+      if (!link) return;
+      draggedEvent = link;
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', link.textContent.trim());
+    });
+    calendar.addEventListener('dragover', function (event) {
+      if (!draggedEvent || !event.target.closest('[data-calendar-date]')) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+    });
+    calendar.addEventListener('drop', function (event) {
+      const target = event.target.closest('[data-calendar-date]');
+      if (!draggedEvent || !target) return;
+      event.preventDefault();
+      form.action = draggedEvent.dataset.rescheduleUrl;
+      form.elements.date.value = target.dataset.calendarDate;
+      form.requestSubmit();
+    });
+    calendar.addEventListener('dragend', function () { draggedEvent = null; });
+  });
+</script>
 {% endblock content %}
