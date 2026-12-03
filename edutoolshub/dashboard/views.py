@@ -16,9 +16,8 @@ from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.core import signing
 from django.db import DatabaseError, IntegrityError, transaction
-from django.db.models import Count, F, Max, Q, Sum
-from django.db.models.functions import Lower
-from django.db.models.functions import TruncDate
+from django.db.models import Count, F, Max, OuterRef, Q, Subquery, Sum
+from django.db.models.functions import Lower, TruncDate
 from django.core.paginator import Paginator
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -2439,11 +2438,63 @@ def flashcards(request):
     else:
         form = FlashcardForm(user=request.user)
     cards = Flashcard.objects.filter(user=request.user, is_archived=False)
-    due_cards = cards.filter(is_suspended=False, due_at__lte=timezone.now())
+    now = timezone.now()
+    local_today = timezone.localdate(now)
+    due_cards = cards.filter(is_suspended=False, due_at__lte=now)
+    latest_rating = Subquery(
+        FlashcardReview.objects.filter(card_id=OuterRef("pk"))
+        .order_by("-reviewed_at", "-pk")
+        .values("rating")[:1]
+    )
+    categorized_due = due_cards.annotate(
+        latest_review_rating=latest_rating,
+        local_due_date=TruncDate("due_at", tzinfo=timezone.get_current_timezone()),
+    )
+    new_count = categorized_due.filter(latest_review_rating__isnull=True).count()
+    overdue_count = categorized_due.filter(
+        latest_review_rating__isnull=False, local_due_date__lt=local_today
+    ).count()
+    relearning_count = categorized_due.filter(
+        latest_review_rating="again", repetitions=0, interval_days=0,
+        local_due_date__gte=local_today,
+    ).count()
+    learning_count = categorized_due.filter(
+        latest_review_rating__in=["hard", "good", "easy"],
+        repetitions__gt=0, interval_days__lte=1,
+        local_due_date__gte=local_today,
+    ).count()
+    due_count = categorized_due.count()
+    queue_state_counts = {
+        "new": new_count,
+        "learning": learning_count,
+        "relearning": relearning_count,
+        "overdue": overdue_count,
+        "due": due_count - new_count - learning_count - relearning_count - overdue_count,
+    }
+    due_card_list = list(
+        categorized_due.select_related("source_note")
+        .prefetch_related("reviews")[:50]
+    )
+    for card in due_card_list:
+        if card.latest_review_rating is None:
+            card.queue_state = "new"
+        elif card.local_due_date < local_today:
+            card.queue_state = "overdue"
+        elif (
+            card.latest_review_rating == "again"
+            and card.repetitions == 0
+            and card.interval_days == 0
+        ):
+            card.queue_state = "relearning"
+        elif card.latest_review_rating in {"hard", "good", "easy"} and card.repetitions > 0 and card.interval_days <= 1:
+            card.queue_state = "learning"
+        else:
+            card.queue_state = "due"
     return render(request, "dashboard/flashcards.html", {
         "form": form,
-        "due_cards": due_cards.select_related("source_note")[:50],
-        "due_count": due_cards.count(),
+        "due_cards": due_card_list,
+        "due_count": due_count,
+        "queue_state_counts": queue_state_counts,
         "cards": cards.select_related("source_note").prefetch_related("reviews")[:100],
     })
 

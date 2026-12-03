@@ -5,11 +5,19 @@
 <main class="container py-4">
     <h1 class="h2">Flashcard review</h1>
     <p class="text-muted">{{ due_count }} card{{ due_count|pluralize }} due. Choose a rating after recalling the answer.</p>
+    <ul class="list-inline" aria-label="Review queue state counts">
+        <li class="list-inline-item">New: {{ queue_state_counts.new }}</li>
+        <li class="list-inline-item">Learning: {{ queue_state_counts.learning }}</li>
+        <li class="list-inline-item">Relearning: {{ queue_state_counts.relearning }}</li>
+        <li class="list-inline-item">Overdue: {{ queue_state_counts.overdue }}</li>
+        <li class="list-inline-item">Other due: {{ queue_state_counts.due }}</li>
+    </ul>
     <section aria-label="Due flashcards" class="mb-4">
     {% for card in due_cards %}
         <article class="card mb-3"><div class="card-body">
             <p class="small text-muted">{{ card.subject }}{% if card.source_note %} · From note: {{ card.source_note.title }}{% endif %}</p>
             <h2 class="h5">{{ card.question|linebreaksbr }}</h2>
+            <p><span class="badge {% if card.queue_state == 'overdue' %}bg-danger{% elif card.queue_state == 'relearning' %}bg-warning text-dark{% elif card.queue_state == 'learning' %}bg-info text-dark{% elif card.queue_state == 'new' %}bg-secondary{% else %}bg-primary{% endif %}">{% if card.queue_state == 'overdue' %}Overdue{% elif card.queue_state == 'relearning' %}Relearning{% elif card.queue_state == 'learning' %}Learning{% elif card.queue_state == 'new' %}New{% else %}Due{% endif %}</span></p>
             <details class="mb-3"><summary>Show answer</summary><p class="mt-2">{{ card.answer|linebreaksbr }}</p></details>
             <form method="post" action="{% url 'review-flashcard' card.pk %}" class="d-flex flex-wrap gap-2">{% csrf_token %}
                 <input type="hidden" name="submission_key" value="{% now 'YmdHis' %}{{ card.pk|stringformat:'018d' }}">
