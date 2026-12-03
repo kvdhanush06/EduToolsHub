@@ -16,6 +16,7 @@ urlpatterns = [
     path("notes/folders/", views.create_note_folder, name="create-note-folder"),
     path("notes/<int:pk>/revisions/<int:revision_pk>/restore/", views.restore_note_revision, name="restore-note-revision"),
     path("data/export/", views.data_export, name="data-export"),
+    path("data/export/archive/", views.data_export_archive, name="data-export-archive"),
     path("preferences/", views.update_preferences, name="preferences"),
     path("account/delete/", views.account_delete, name="account-delete"),
     path("notifications/", views.notification_list, name="notifications"),

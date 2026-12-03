@@ -2,7 +2,9 @@ import calendar as month_calendar
 import copy
 from datetime import date, datetime, time, timedelta, timezone as datetime_timezone
 import json
+import tempfile
 import uuid
+import zipfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -1860,6 +1862,45 @@ def data_export(request):
     )
     response["Content-Disposition"] = 'attachment; filename="edutoolshub-data-export.json"'
     response["Cache-Control"] = "no-store"
+    return response
+
+
+@login_required
+def data_export_archive(request):
+    """Download structured account data and owned private attachments as a ZIP."""
+    output = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024, mode="w+b")
+    attachment_manifest = []
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        account_response = data_export(request)
+        archive.writestr("account-data.json", account_response.content)
+        attachments = [
+            ("notes", item.pk, item.note_id, item.original_name, item.content_type, item.size, item.file)
+            for item in NoteAttachment.objects.filter(note__user=request.user).select_related("note").order_by("pk")
+        ] + [
+            ("homework", item.pk, item.homework_id, item.original_name, item.content_type, item.size, item.file)
+            for item in HomeworkAttachment.objects.filter(homework__user=request.user).select_related("homework").order_by("pk")
+        ]
+        for kind, attachment_id, parent_id, name, content_type, size, field_file in attachments:
+            suffix = Path(name).suffix.lower()
+            archive_path = f"attachments/{kind}/{parent_id}/{attachment_id}{suffix}"
+            with field_file.open("rb") as source, archive.open(archive_path, "w") as target:
+                while chunk := source.read(64 * 1024):
+                    target.write(chunk)
+            attachment_manifest.append({
+                "kind": kind, "attachment_id": attachment_id, "parent_id": parent_id,
+                "path": archive_path, "original_name": name,
+                "content_type": content_type, "size": size,
+            })
+        archive.writestr("manifest.json", json.dumps({
+            "schema": "edutoolshub-export", "schema_version": 1,
+            "exported_at": timezone.now().isoformat(),
+            "account_data": "account-data.json", "attachments": attachment_manifest,
+        }, ensure_ascii=False, indent=2))
+    output.seek(0)
+    response = FileResponse(output, content_type="application/zip", as_attachment=True,
+                            filename="edutoolshub-data-export.zip")
+    response["Cache-Control"] = "no-store"
+    response["X-Robots-Tag"] = "noindex, nofollow"
     return response
 
 
