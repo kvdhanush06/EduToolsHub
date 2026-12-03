@@ -711,6 +711,7 @@ def convert_homework_step(request, pk):
                 due=step.homework.due,
                 priority=step.homework.priority,
                 estimated_minutes=step.homework.estimated_minutes,
+                mastery_rating=step.homework.mastery_rating,
             )
             step.generated_todo = task
             step.save(update_fields=["generated_todo"])
@@ -749,6 +750,7 @@ def _ensure_homework_successor(homework):
             "due": next_due_datetime(homework.due, homework.recurrence),
             "priority": homework.priority,
             "estimated_minutes": homework.estimated_minutes,
+            "mastery_rating": homework.mastery_rating,
             "notes": homework.notes,
             "recurrence": homework.recurrence,
         },
@@ -1196,6 +1198,7 @@ def update_todo(request, pk=None):
                     "recurrence": todo.recurrence,
                     "priority": todo.priority,
                     "estimated_minutes": todo.estimated_minutes,
+                    "mastery_rating": todo.mastery_rating,
                     "position": (last_position if last_position is not None else -10) + 10,
                 },
             )
@@ -1870,6 +1873,7 @@ def data_export(request):
                 "recurrence": item.recurrence,
                 "priority": item.priority,
                 "estimated_minutes": item.estimated_minutes,
+                "mastery_rating": item.mastery_rating,
                 "is_finished": item.is_finished,
                 "is_archived": item.is_archived,
                 "requirements": [
@@ -1899,6 +1903,7 @@ def data_export(request):
                 "recurrence": item.recurrence,
                 "priority": item.priority,
                 "estimated_minutes": item.estimated_minutes,
+                "mastery_rating": item.mastery_rating,
                 "is_finished": item.is_finished,
                 "is_archived": item.is_archived,
                 "status": item.status,
@@ -2131,6 +2136,9 @@ def _read_account_archive(upload):
             if model is HomeWork and "notes" in expected_fields:
                 legacy_optional_fields.add("notes")
                 legacy_defaults["notes"] = ""
+            if model in (HomeWork, Todo) and "mastery_rating" in expected_fields:
+                legacy_optional_fields.add("mastery_rating")
+                legacy_defaults["mastery_rating"] = 0
             if model is UserPreferences:
                 for field_name, default_value in (
                     ("daily_review_target", 100),

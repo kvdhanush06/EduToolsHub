@@ -251,11 +251,13 @@ class HomeWorkForm(forms.ModelForm):
         widgets = {"due": DateTimeLocalInput()}
         fields = [
             "subject", "course", "title", "description", "notes", "due", "recurrence", "priority",
-            "estimated_minutes", "is_finished",
+            "estimated_minutes", "mastery_rating", "is_finished",
         ]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["mastery_rating"].required = False
+        self.fields["mastery_rating"].empty_value = 0
         self.fields["recurrence"].required = False
         self.fields["recurrence"].initial = self.instance.recurrence if self.instance.pk else "none"
 
@@ -285,12 +287,14 @@ class ToDoForm(forms.ModelForm):
         model = Todo
         fields = [
             "title", "description", "notes", "category", "tags", "due", "recurrence",
-            "priority", "estimated_minutes", "status", "is_finished",
+            "priority", "estimated_minutes", "mastery_rating", "status", "is_finished",
         ]
         widgets = {"due": DateTimeLocalInput()}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["mastery_rating"].required = False
+        self.fields["mastery_rating"].empty_value = 0
         self.fields["due"].required = False
         self.fields["recurrence"].required = False
         self.fields["recurrence"].initial = (

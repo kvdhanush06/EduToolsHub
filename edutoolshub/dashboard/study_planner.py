@@ -45,17 +45,23 @@ def build_study_plan(
                 event.planned_minutes for event in events
                 if getattr(event, "planned_task_id", None) == item.pk
             )
-            candidates.append((item.due, item.priority, "task", item, already_planned))
+            candidates.append((
+                item.due, item.priority, item.mastery_rating or 6,
+                "task", item, already_planned,
+            ))
     for item in assignments:
         already_planned = sum(
             event.planned_minutes for event in events
             if getattr(event, "planned_homework_id", None) == item.pk
         )
-        candidates.append((item.due, item.priority, "assignment", item, already_planned))
-    candidates.sort(key=lambda entry: (entry[0], entry[1], entry[3].pk, entry[2]))
+        candidates.append((
+            item.due, item.priority, item.mastery_rating or 6,
+            "assignment", item, already_planned,
+        ))
+    candidates.sort(key=lambda entry: (entry[0], entry[1], entry[2], entry[3], entry[4].pk))
 
     plan = []
-    for due_at, priority, kind, item, already_planned in candidates:
+    for due_at, priority, mastery_rating, kind, item, already_planned in candidates:
         deadline = due_at.astimezone(zone)
         schedule_by = deadline - timedelta(hours=12)
         effort = max(0, int(item.estimated_minutes or 0) - already_planned)
@@ -107,9 +113,13 @@ def build_study_plan(
                 except ValueError:
                     cursor = next_start if next_start < day_end else day_end
                     continue
+                confidence = (
+                    f"self-rated confidence {mastery_rating}/5"
+                    if mastery_rating else "confidence not rated"
+                )
                 reason = (
                     f"Due {deadline.strftime('%b')} {deadline.day} · priority {priority}; "
-                    f"estimated effort {effort} min with a 12-hour buffer"
+                    f"{confidence}; estimated effort {effort} min with a 12-hour buffer"
                 )
                 slot = {
                     "kind": kind,

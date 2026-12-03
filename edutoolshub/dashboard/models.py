@@ -30,6 +30,15 @@ TASK_STATUS_CHOICES = [
     ("done", "Done"),
 ]
 
+MASTERY_CHOICES = [
+    (0, "Not rated"),
+    (1, "1 — Need a lot of review"),
+    (2, "2 — Need more review"),
+    (3, "3 — Somewhat confident"),
+    (4, "4 — Confident"),
+    (5, "5 — Very confident"),
+]
+
 
 class NoteFolder(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="note_folders")
@@ -220,6 +229,11 @@ class HomeWork(models.Model):
     due = models.DateTimeField()
     priority = models.PositiveSmallIntegerField(choices=PRIORITY_CHOICES, default=2)
     estimated_minutes = models.PositiveIntegerField(default=15)
+    mastery_rating = models.PositiveSmallIntegerField(
+        choices=MASTERY_CHOICES,
+        default=0,
+        help_text="Your subjective self-assessment, not a measured performance score.",
+    )
     recurrence = models.CharField(max_length=10, choices=RECURRENCE_CHOICES, default="none")
     recurrence_source = models.OneToOneField(
         "self", null=True, blank=True, on_delete=models.SET_NULL,
@@ -241,6 +255,10 @@ class HomeWork(models.Model):
                 condition=Q(recurrence__in=["none", "daily", "weekly", "monthly"])
                 & (Q(recurrence="none") | Q(due__isnull=False)),
                 name="dashboard_hw_recurrence_due",
+            ),
+            models.CheckConstraint(
+                condition=Q(mastery_rating__gte=0, mastery_rating__lte=5),
+                name="dashboard_hw_mastery_rating_range",
             ),
         ]
 
@@ -269,6 +287,11 @@ class Todo(models.Model):
     )
     priority = models.PositiveSmallIntegerField(choices=PRIORITY_CHOICES, default=2)
     estimated_minutes = models.PositiveIntegerField(default=15)
+    mastery_rating = models.PositiveSmallIntegerField(
+        choices=MASTERY_CHOICES,
+        default=0,
+        help_text="Your subjective self-assessment, not a measured performance score.",
+    )
     position = models.PositiveIntegerField(default=0)
     status = models.CharField(max_length=16, choices=STATUS_CHOICES, default="todo")
     is_finished = models.BooleanField(default=False)
@@ -295,7 +318,11 @@ class Todo(models.Model):
                 condition=Q(recurrence__in=["none", "daily", "weekly", "monthly"])
                 & (Q(recurrence="none") | Q(due__isnull=False)),
                 name="dashboard_todo_recurrence_due",
-            )
+            ),
+            models.CheckConstraint(
+                condition=Q(mastery_rating__gte=0, mastery_rating__lte=5),
+                name="dashboard_todo_mastery_rating_range",
+            ),
         ]
 
     def clean(self):
