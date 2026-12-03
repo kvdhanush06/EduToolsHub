@@ -159,7 +159,8 @@ class UserPreferencesForm(forms.ModelForm):
             "timezone", "theme", "task_reminders", "homework_reminders",
             "exam_reminders", "calendar_event_reminders", "study_reminders",
             "daily_summary", "weekly_summary", "reminder_minutes", "academic_level", "subjects",
-            "preferred_study_start", "preferred_study_end",
+            "preferred_study_start", "preferred_study_end", "daily_review_target",
+            "daily_new_card_target",
         ]
 
     def __init__(self, *args, **kwargs):

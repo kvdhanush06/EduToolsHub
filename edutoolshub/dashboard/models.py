@@ -415,6 +415,8 @@ class UserPreferences(models.Model):
     daily_summary = models.BooleanField(default=False)
     weekly_summary = models.BooleanField(default=False)
     reminder_minutes = models.PositiveSmallIntegerField(default=60)
+    daily_review_target = models.PositiveSmallIntegerField(default=100)
+    daily_new_card_target = models.PositiveSmallIntegerField(default=20)
     academic_level = models.CharField(max_length=20, choices=ACADEMIC_LEVEL_CHOICES, blank=True, default="")
     subjects = models.CharField(max_length=500, blank=True, default="")
     preferred_study_start = models.TimeField(null=True, blank=True)

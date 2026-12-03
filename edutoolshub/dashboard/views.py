@@ -1967,6 +1967,8 @@ def data_export(request):
                 "daily_summary": user.preferences.daily_summary,
                 "weekly_summary": user.preferences.weekly_summary,
                 "reminder_minutes": user.preferences.reminder_minutes,
+                "daily_review_target": user.preferences.daily_review_target,
+                "daily_new_card_target": user.preferences.daily_new_card_target,
                 "timezone": user.preferences.timezone,
                 "theme": user.preferences.theme,
                 "onboarding_complete": user.preferences.onboarding_complete,
@@ -2119,16 +2121,27 @@ def _read_account_archive(upload):
                 field.name for field in model._meta.concrete_fields
                 if not field.primary_key and field.name != "user"
             }
-            legacy_optional_fields = (
-                {"notes"} if model is HomeWork and "notes" in expected_fields else set()
-            )
+            legacy_optional_fields = set()
+            legacy_defaults = {}
+            if model is HomeWork and "notes" in expected_fields:
+                legacy_optional_fields.add("notes")
+                legacy_defaults["notes"] = ""
+            if model is UserPreferences:
+                for field_name, default_value in (
+                    ("daily_review_target", 100),
+                    ("daily_new_card_target", 20),
+                ):
+                    if field_name in expected_fields:
+                        legacy_optional_fields.add(field_name)
+                        legacy_defaults[field_name] = default_value
             identifiers = set()
             for row in rows:
                 if not isinstance(row, dict) or not isinstance(row.get("fields"), dict):
                     raise ValueError("The export contains an invalid or duplicate record.")
                 field_names = set(row["fields"])
-                if legacy_optional_fields and field_names == expected_fields - legacy_optional_fields:
-                    row["fields"].update({name: "" for name in legacy_optional_fields})
+                missing_fields = expected_fields - field_names
+                if missing_fields and missing_fields <= legacy_optional_fields:
+                    row["fields"].update({name: legacy_defaults[name] for name in missing_fields})
                 if (set(row) != {"id", "fields"} or type(row["id"]) is not int or row["id"] < 1
                         or row["id"] in identifiers
                         or set(row["fields"]) != expected_fields):
@@ -2437,9 +2450,41 @@ def flashcards(request):
             return redirect("flashcards")
     else:
         form = FlashcardForm(user=request.user)
-    cards = Flashcard.objects.filter(user=request.user, is_archived=False)
+    return render(request, "dashboard/flashcards.html", _flashcard_review_context(request.user, form))
+
+
+def _flashcard_review_context(user, form, reschedule_form=None, reschedule_card_id=None):
+    """Build the owner's daily-budgeted queue and card management lists."""
+    preferences = UserPreferences.objects.filter(user=user).first() or UserPreferences()
+    zone = timezone.get_current_timezone()
     now = timezone.now()
     local_today = timezone.localdate(now)
+
+    first_review = FlashcardReview.objects.filter(card_id=OuterRef("card_id")).order_by(
+        "reviewed_at", "pk"
+    )
+    first_review_id = Subquery(first_review.values("pk")[:1])
+    first_reviewed_at = Subquery(first_review.values("reviewed_at")[:1])
+    todays_reviews = FlashcardReview.objects.filter(card__user=user).annotate(
+        local_review_date=TruncDate("reviewed_at", tzinfo=zone),
+        first_review_id=first_review_id,
+        first_review_local_date=TruncDate(first_reviewed_at, tzinfo=zone),
+    ).filter(local_review_date=local_today)
+    new_cards_introduced_today = (
+        todays_reviews.filter(pk=F("first_review_id"))
+        .values("card_id").distinct().count()
+    )
+    reviews_completed_today = todays_reviews.exclude(
+        Q(pk=F("first_review_id"), first_review_local_date=local_today)
+    ).count()
+    new_cards_remaining_today = max(
+        0, preferences.daily_new_card_target - new_cards_introduced_today
+    )
+    reviews_remaining_today = max(
+        0, preferences.daily_review_target - reviews_completed_today
+    )
+
+    cards = Flashcard.objects.filter(user=user, is_archived=False)
     due_cards = cards.filter(is_suspended=False, due_at__lte=now)
     latest_rating = Subquery(
         FlashcardReview.objects.filter(card_id=OuterRef("pk"))
@@ -2448,33 +2493,21 @@ def flashcards(request):
     )
     categorized_due = due_cards.annotate(
         latest_review_rating=latest_rating,
-        local_due_date=TruncDate("due_at", tzinfo=timezone.get_current_timezone()),
+        local_due_date=TruncDate("due_at", tzinfo=zone),
     )
-    new_count = categorized_due.filter(latest_review_rating__isnull=True).count()
-    overdue_count = categorized_due.filter(
-        latest_review_rating__isnull=False, local_due_date__lt=local_today
-    ).count()
-    relearning_count = categorized_due.filter(
-        latest_review_rating="again", repetitions=0, interval_days=0,
-        local_due_date__gte=local_today,
-    ).count()
-    learning_count = categorized_due.filter(
-        latest_review_rating__in=["hard", "good", "easy"],
-        repetitions__gt=0, interval_days__lte=1,
-        local_due_date__gte=local_today,
-    ).count()
-    due_count = categorized_due.count()
-    queue_state_counts = {
-        "new": new_count,
-        "learning": learning_count,
-        "relearning": relearning_count,
-        "overdue": overdue_count,
-        "due": due_count - new_count - learning_count - relearning_count - overdue_count,
-    }
-    due_card_list = list(
-        categorized_due.select_related("source_note")
-        .prefetch_related("reviews")[:50]
+    available_due_count = categorized_due.count()
+    queue_limit = 50
+    reviewed_due_cards = list(
+        categorized_due.filter(latest_review_rating__isnull=False)
+        .select_related("source_note").prefetch_related("reviews")[:min(reviews_remaining_today, queue_limit)]
     )
+    new_queue_limit = min(new_cards_remaining_today, max(0, queue_limit - len(reviewed_due_cards)))
+    new_due_cards = list(
+        categorized_due.filter(latest_review_rating__isnull=True)
+        .select_related("source_note").prefetch_related("reviews")[:new_queue_limit]
+    )
+    due_card_list = reviewed_due_cards + new_due_cards
+    queue_state_counts = {"new": 0, "learning": 0, "relearning": 0, "overdue": 0, "due": 0}
     for card in due_card_list:
         if card.latest_review_rating is None:
             card.queue_state = "new"
@@ -2490,16 +2523,28 @@ def flashcards(request):
             card.queue_state = "learning"
         else:
             card.queue_state = "due"
-    return render(request, "dashboard/flashcards.html", {
+        queue_state_counts[card.queue_state] += 1
+    return {
         "form": form,
         "due_cards": due_card_list,
-        "due_count": due_count,
+        "due_count": len(due_card_list),
+        "available_due_count": available_due_count,
+        "deferred_due_count": max(0, available_due_count - len(due_card_list)),
         "queue_state_counts": queue_state_counts,
+        "daily_review_target": preferences.daily_review_target,
+        "reviews_completed_today": reviews_completed_today,
+        "reviews_remaining_today": reviews_remaining_today,
+        "daily_new_card_target": preferences.daily_new_card_target,
+        "new_cards_introduced_today": new_cards_introduced_today,
+        "new_cards_remaining_today": new_cards_remaining_today,
         "cards": cards.select_related("source_note").prefetch_related("reviews")[:100],
         "archived_cards": Flashcard.objects.filter(
-            user=request.user, is_archived=True
+            user=user, is_archived=True
         ).prefetch_related("reviews")[:100],
-    })
+        "reschedule_card_id": reschedule_card_id,
+        "reschedule_form": reschedule_form,
+        "reschedule_errors": reschedule_form.errors.get("due_at", []) if reschedule_form else [],
+    }
 
 
 @login_required
@@ -2600,17 +2645,13 @@ def reschedule_flashcard(request, pk):
         messages.success(request, "Flashcard due date updated. Review history was kept.")
         return redirect("flashcards")
 
-    cards = Flashcard.objects.filter(user=request.user, is_archived=False)
-    due_cards = cards.filter(is_suspended=False, due_at__lte=timezone.now())
-    return render(request, "dashboard/flashcards.html", {
-        "form": FlashcardForm(user=request.user),
-        "due_cards": due_cards.select_related("source_note")[:50],
-        "due_count": due_cards.count(),
-        "cards": cards.select_related("source_note").prefetch_related("reviews")[:100],
-        "reschedule_card_id": card.pk,
-        "reschedule_form": form,
-        "reschedule_errors": form.errors.get("due_at", []),
-    })
+    context = _flashcard_review_context(
+        request.user,
+        FlashcardForm(user=request.user),
+        reschedule_form=form,
+        reschedule_card_id=card.pk,
+    )
+    return render(request, "dashboard/flashcards.html", context)
 
 
 @login_required
