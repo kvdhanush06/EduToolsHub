@@ -21,8 +21,13 @@ from django.conf.urls.static import static
 from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.urls import include, path
+from django.views.generic import RedirectView
 
 urlpatterns = [
+    path(
+        "favicon.ico",
+        RedirectView.as_view(url=f"{settings.STATIC_URL}images/pwa-icon.svg", permanent=True),
+    ),
     path("admin/", admin.site.urls),
     path("", include("dashboard.urls")),
     path("register/", dash_views.register, name="register"),
