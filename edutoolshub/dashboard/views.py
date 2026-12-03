@@ -2496,6 +2496,9 @@ def flashcards(request):
         "due_count": due_count,
         "queue_state_counts": queue_state_counts,
         "cards": cards.select_related("source_note").prefetch_related("reviews")[:100],
+        "archived_cards": Flashcard.objects.filter(
+            user=request.user, is_archived=True
+        ).prefetch_related("reviews")[:100],
     })
 
 
@@ -2537,6 +2540,43 @@ def archive_flashcard(request, pk):
     card = get_object_or_404(Flashcard, pk=pk, user=request.user)
     card.is_archived = True
     card.save(update_fields=["is_archived"])
+    return redirect("flashcards")
+
+
+@login_required
+@require_POST
+def reset_flashcard(request, pk):
+    if request.POST.get("confirm_reset") != "yes":
+        return HttpResponseBadRequest("Confirm the flashcard schedule reset first.")
+    with transaction.atomic():
+        card = get_object_or_404(
+            Flashcard.objects.select_for_update(),
+            pk=pk,
+            user=request.user,
+            is_archived=False,
+        )
+        card.due_at = timezone.now()
+        card.interval_days = 0
+        card.ease_factor = 250
+        card.repetitions = 0
+        card.save(update_fields=["due_at", "interval_days", "ease_factor", "repetitions"])
+    messages.success(request, "Flashcard schedule reset. Review history was kept.")
+    return redirect("flashcards")
+
+
+@login_required
+@require_POST
+def restore_flashcard(request, pk):
+    with transaction.atomic():
+        card = get_object_or_404(
+            Flashcard.objects.select_for_update(),
+            pk=pk,
+            user=request.user,
+            is_archived=True,
+        )
+        card.is_archived = False
+        card.save(update_fields=["is_archived"])
+    messages.success(request, "Flashcard restored with its schedule and review history.")
     return redirect("flashcards")
 
 

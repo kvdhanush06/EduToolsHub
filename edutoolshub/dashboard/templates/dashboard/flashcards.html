@@ -42,8 +42,19 @@
             </div>
             <button class="btn btn-sm btn-outline-primary" type="submit">Save due date</button>
         </form>
+        <form method="post" action="{% url 'reset-flashcard' card.pk %}" class="d-flex flex-wrap align-items-center gap-2">{% csrf_token %}
+            <label class="small" for="confirm-reset-{{ card.pk }}"><input id="confirm-reset-{{ card.pk }}" type="checkbox" name="confirm_reset" value="yes" required> Reset schedule; keep review history</label>
+            <button class="btn btn-sm btn-outline-warning" type="submit">Reset schedule</button>
+        </form>
         <form method="post" action="{% url 'suspend-flashcard' card.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary" type="submit">{% if card.is_suspended %}Resume{% else %}Suspend{% endif %}</button></form>
         <form method="post" action="{% url 'archive-flashcard' card.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" type="submit">Archive</button></form></div>
     {% empty %}<p class="text-muted">No cards yet. Add your first question and answer above.</p>{% endfor %}
+    <h2 class="h4 mt-4">Archived cards</h2>
+    {% for card in archived_cards %}<div class="d-flex flex-wrap align-items-center gap-2 border-bottom py-2"><span class="flex-grow-1">{{ card.question|truncatechars:100 }} · Archived · Due {{ card.due_at }}</span>
+        <details><summary>Review history ({{ card.reviews.all|length }})</summary>
+            {% if card.reviews.all %}<ol class="mt-2 mb-0">{% for review in card.reviews.all %}<li>{{ review.get_rating_display }} · <time datetime="{{ review.reviewed_at|date:'c' }}">{{ review.reviewed_at|date:"M j, Y H:i T" }}</time> · {{ review.scheduler_version }}</li>{% endfor %}</ol>{% else %}<p class="small text-muted">No reviews yet.</p>{% endif %}
+        </details>
+        <form method="post" action="{% url 'restore-flashcard' card.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-primary" type="submit">Restore</button></form>
+    </div>{% empty %}<p class="text-muted">No archived flashcards.</p>{% endfor %}
 </main>
 {% endblock content %}
