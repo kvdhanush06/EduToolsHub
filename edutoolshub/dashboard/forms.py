@@ -10,11 +10,15 @@ from .models import CalendarEvent, Flashcard, HomeWork, HomeworkStep, NoteFolder
 
 
 class PracticeQuizForm(forms.Form):
+    question_format = forms.ChoiceField(
+        choices=[("multiple_choice", "Multiple choice"), ("true_false", "True or false")],
+        initial="multiple_choice", required=False,
+    )
     title = forms.CharField(max_length=160)
     source_note = forms.ModelChoiceField(queryset=Notes.objects.none(), required=False)
     prompt = forms.CharField(max_length=1000, widget=forms.Textarea(attrs={"rows": 2}))
-    choices = forms.CharField(max_length=1000, help_text="Enter 2–6 answer choices, one per line.", widget=forms.Textarea(attrs={"rows": 4}))
-    correct_index = forms.IntegerField(min_value=1, help_text="Number the correct choice from 1.")
+    choices = forms.CharField(max_length=1000, required=False, label="Answer choices (multiple choice)", help_text="Enter 2–6 distinct choices, one per line. Leave blank for true or false.", widget=forms.Textarea(attrs={"rows": 4}))
+    correct_index = forms.IntegerField(min_value=1, help_text="Number the correct answer from 1.")
     explanation = forms.CharField(max_length=2000, required=False, widget=forms.Textarea(attrs={"rows": 2}))
 
     def __init__(self, *args, user, **kwargs):
@@ -22,6 +26,8 @@ class PracticeQuizForm(forms.Form):
         self.fields["source_note"].queryset = Notes.objects.filter(user=user, is_archived=False).order_by("title", "pk")
 
     def clean_choices(self):
+        if self.data.get("question_format") == "true_false":
+            return ["True", "False"]
         choices = [line.strip() for line in self.cleaned_data["choices"].splitlines() if line.strip()]
         if not 2 <= len(choices) <= 6 or len({item.casefold() for item in choices}) != len(choices):
             raise forms.ValidationError("Enter 2–6 distinct answer choices, one per line.")
