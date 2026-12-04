@@ -41,6 +41,23 @@
         {% else %}<p class="mb-0">No open work is scheduled for the next seven days. <a href="{% url 'todo' %}">Schedule a task</a> or <a href="{% url 'homework' %}">add an assignment</a>.</p>{% endif %}
       </div></div>
     </section>{% endif %}
+    {% if "study_history" in dashboard_sections %}<section class="col-12" aria-labelledby="study-history-title">
+      <div class="card"><div class="card-body">
+        <h2 class="h4" id="study-history-title">Study activity over the last 4 weeks</h2>
+        <p class="text-muted">Completed study sessions, grouped by your local calendar week.</p>
+        <ol class="workload-chart list-unstyled mb-0" aria-label="Completed study sessions by week">
+          {% for week in study_weekly_sessions %}<li class="workload-chart-row">
+            <div class="d-flex flex-wrap justify-content-between gap-2 mb-1">
+              <time datetime="{{ week.week_start|date:'Y-m-d' }}">Week of {{ week.week_start|date:"M j" }}</time>
+              <strong>{{ week.session_count }} session{{ week.session_count|pluralize }}</strong>
+            </div>
+            <div class="progress" role="img" aria-label="Week of {{ week.week_start|date:'F j' }}: {{ week.session_count }} completed study sessions">
+              <div class="progress-bar" style="width: {{ week.bar_percent }}%"></div>
+            </div>
+          </li>{% endfor %}
+        </ol>
+      </div></div>
+    </section>{% endif %}
     {% if "today_tasks" in dashboard_sections %}<section class="col-12 col-lg-6" aria-labelledby="today-tasks-title">
       <div class="d-flex justify-content-between align-items-center"><h2 class="h4" id="today-tasks-title">Today's tasks</h2><a href="{% url 'todo' %}">View all</a></div>
       {% if today_tasks %}<ul class="list-group">{% for task in today_tasks %}<li class="list-group-item d-flex justify-content-between"><span>{{ task.title }}</span><span class="badge text-bg-light">{{ task.get_priority_display }}</span></li>{% endfor %}</ul>

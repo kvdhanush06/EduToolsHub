@@ -18,7 +18,7 @@ from django.contrib.auth.decorators import login_required
 from django.core import signing
 from django.db import DatabaseError, IntegrityError, transaction
 from django.db.models import Count, F, Max, OuterRef, Q, Subquery, Sum
-from django.db.models.functions import Lower, TruncDate
+from django.db.models.functions import Lower, TruncDate, TruncWeek
 from django.core.paginator import Paginator
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -181,6 +181,30 @@ def home(request):
         workload_dates = [today + timedelta(days=offset) for offset in range(7)]
         workload_end = workload_dates[-1]
         current_timezone = timezone.get_current_timezone()
+        current_week_start = today - timedelta(days=today.weekday())
+        trend_week_starts = [current_week_start - timedelta(weeks=offset) for offset in range(3, -1, -1)]
+        trend_start = timezone.make_aware(
+            datetime.combine(trend_week_starts[0], time.min), current_timezone,
+        )
+        trend_end = timezone.make_aware(
+            datetime.combine(today + timedelta(days=1), time.min), current_timezone,
+        )
+        trend_counts = {
+            row["week_start"].date(): row["session_count"]
+            for row in StudySession.objects.filter(
+                user=request.user, is_active=False,
+                started_at__gte=trend_start, started_at__lt=trend_end,
+            ).annotate(
+                week_start=TruncWeek("started_at", tzinfo=current_timezone),
+            ).values("week_start").annotate(session_count=Count("pk"))
+        }
+        study_weekly_sessions = [
+            {"week_start": week_start, "session_count": trend_counts.get(week_start, 0)}
+            for week_start in trend_week_starts
+        ]
+        trend_peak = max((week["session_count"] for week in study_weekly_sessions), default=0)
+        for week in study_weekly_sessions:
+            week["bar_percent"] = round(week["session_count"] * 100 / trend_peak) if trend_peak else 0
         task_workload = {
             row["work_date"]: row
             for row in task_queryset.filter(
@@ -231,6 +255,7 @@ def home(request):
             study_seconds += session.duration_seconds
         context.update({
             "dashboard_sections": set(preferences.dashboard_sections),
+            "study_weekly_sessions": study_weekly_sessions,
             "today_tasks": today_tasks,
             "upcoming_homework": homework_queryset.filter(
                 is_finished=False, due__date__gte=today
@@ -2263,8 +2288,8 @@ def _read_account_archive(upload):
                     ("flashcard_learning_steps", "1m, 10m"),
                     ("flashcard_relearning_steps", "10m"),
                     ("dashboard_sections", [
-                        "workload", "today_tasks", "overdue_homework", "upcoming_homework",
-                        "recent_notes", "recent_resources",
+                        "workload", "study_history", "today_tasks", "overdue_homework",
+                        "upcoming_homework", "recent_notes", "recent_resources",
                     ]),
                 ):
                     if field_name in expected_fields:

@@ -417,12 +417,16 @@ class HomeworkStep(models.Model):
 
 
 def default_dashboard_sections():
-    return ["workload", "today_tasks", "overdue_homework", "upcoming_homework", "recent_notes", "recent_resources"]
+    return [
+        "workload", "study_history", "today_tasks", "overdue_homework",
+        "upcoming_homework", "recent_notes", "recent_resources",
+    ]
 
 
 class UserPreferences(models.Model):
     DASHBOARD_SECTIONS = [
         ("workload", "Weekly workload"),
+        ("study_history", "Four-week study activity"),
         ("today_tasks", "Today's tasks"),
         ("overdue_homework", "Overdue homework"),
         ("upcoming_homework", "Upcoming homework"),
