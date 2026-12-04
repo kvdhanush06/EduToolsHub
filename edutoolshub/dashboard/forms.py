@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 
 from django import forms
 from django.contrib.auth.forms import UserCreationForm
@@ -192,6 +193,10 @@ class UserPreferencesForm(forms.ModelForm):
     timezone = forms.ChoiceField(choices=[])
     reminder_minutes = forms.IntegerField(min_value=5, max_value=10080, required=False)
     flashcard_max_interval_days = forms.IntegerField(min_value=1, max_value=3650, required=False)
+    flashcard_scheduler = forms.ChoiceField(choices=[("sm2", "SM-2"), ("fsrs", "FSRS")], required=False)
+    flashcard_desired_retention = forms.DecimalField(min_value=Decimal("0.70"), max_value=Decimal("0.97"), required=False)
+    flashcard_learning_steps = forms.CharField(required=False, help_text="Comma-separated intervals such as 1m, 10m. Leave blank to disable.")
+    flashcard_relearning_steps = forms.CharField(required=False, help_text="Comma-separated intervals such as 10m. Leave blank to disable.")
 
     class Meta:
         model = UserPreferences
@@ -200,7 +205,8 @@ class UserPreferencesForm(forms.ModelForm):
             "exam_reminders", "calendar_event_reminders", "study_reminders",
             "daily_summary", "weekly_summary", "reminder_minutes", "academic_level", "subjects",
             "preferred_study_start", "preferred_study_end", "daily_review_target",
-            "daily_new_card_target", "flashcard_max_interval_days",
+            "daily_new_card_target", "flashcard_max_interval_days", "flashcard_scheduler",
+            "flashcard_desired_retention", "flashcard_learning_steps", "flashcard_relearning_steps",
         ]
 
     def __init__(self, *args, **kwargs):
@@ -218,6 +224,32 @@ class UserPreferencesForm(forms.ModelForm):
             self.cleaned_data.get("flashcard_max_interval_days")
             or self.instance.flashcard_max_interval_days or 3650
         )
+
+    def clean_flashcard_scheduler(self):
+        return self.cleaned_data.get("flashcard_scheduler") or self.instance.flashcard_scheduler or "sm2"
+
+    def clean_flashcard_desired_retention(self):
+        from decimal import Decimal
+
+        return self.cleaned_data.get("flashcard_desired_retention") or self.instance.flashcard_desired_retention or Decimal("0.90")
+
+    def _clean_flashcard_steps(self, field_name, default):
+        if field_name not in self.data:
+            return getattr(self.instance, field_name) or default
+        value = self.cleaned_data.get(field_name, "")
+        from .spaced_repetition import parse_learning_steps
+
+        try:
+            parse_learning_steps(value)
+        except ValueError as exc:
+            raise forms.ValidationError(str(exc)) from exc
+        return ", ".join(part.strip().lower() for part in value.split(",") if part.strip())
+
+    def clean_flashcard_learning_steps(self):
+        return self._clean_flashcard_steps("flashcard_learning_steps", "1m, 10m")
+
+    def clean_flashcard_relearning_steps(self):
+        return self._clean_flashcard_steps("flashcard_relearning_steps", "10m")
 
 
 class StudySessionForm(forms.ModelForm):

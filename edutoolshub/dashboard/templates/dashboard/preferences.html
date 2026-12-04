@@ -5,7 +5,7 @@
 <main class="container py-4" style="max-width: 44rem">
     <a href="{% url 'profile' %}" class="btn btn-link px-0">Back to profile</a>
     <h1 class="h2">Study preferences</h1>
-    <p class="text-muted">Set your timezone and appearance, reminder preferences, daily flashcard targets, and the scheduler's maximum interval. Daily targets apply to your local day; the maximum interval is capped at 3,650 days.</p>
+    <p class="text-muted">Set your timezone and appearance, reminder preferences, and daily flashcard targets. You can keep the existing SM-2 scheduler or opt in to FSRS. FSRS uses your desired retention target and learning steps; retention is a scheduling target, not a guarantee. Daily targets apply to your local day, and the maximum interval is capped at 3,650 days.</p>
     <form method="post" novalidate>
         {% csrf_token %}
         {{ form|crispy }}

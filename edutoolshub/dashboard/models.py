@@ -8,6 +8,7 @@ from django.db.models.signals import post_delete
 from django.utils import timezone
 from pathlib import Path
 from uuid import uuid4
+from decimal import Decimal
 
 PRIORITY_CHOICES = [
     (1, "Low"),
@@ -445,6 +446,14 @@ class UserPreferences(models.Model):
     daily_review_target = models.PositiveSmallIntegerField(default=100)
     daily_new_card_target = models.PositiveSmallIntegerField(default=20)
     flashcard_max_interval_days = models.PositiveSmallIntegerField(default=3650)
+    flashcard_scheduler = models.CharField(
+        max_length=8, choices=[("sm2", "SM-2"), ("fsrs", "FSRS")], default="sm2"
+    )
+    flashcard_desired_retention = models.DecimalField(
+        max_digits=3, decimal_places=2, default="0.90"
+    )
+    flashcard_learning_steps = models.CharField(max_length=120, default="1m, 10m")
+    flashcard_relearning_steps = models.CharField(max_length=120, default="10m")
     academic_level = models.CharField(max_length=20, choices=ACADEMIC_LEVEL_CHOICES, blank=True, default="")
     subjects = models.CharField(max_length=500, blank=True, default="")
     preferred_study_start = models.TimeField(null=True, blank=True)
@@ -460,6 +469,19 @@ class UserPreferences(models.Model):
 
     def __str__(self):
         return f"Preferences for {self.user.get_username()}"
+
+    def clean(self):
+        super().clean()
+        if self.flashcard_scheduler not in {"sm2", "fsrs"}:
+            raise ValidationError({"flashcard_scheduler": "Choose SM-2 or FSRS."})
+        if not Decimal("0.70") <= self.flashcard_desired_retention <= Decimal("0.97"):
+            raise ValidationError({"flashcard_desired_retention": "Desired retention must be from 0.70 to 0.97."})
+        from .spaced_repetition import parse_learning_steps
+        for field in ("flashcard_learning_steps", "flashcard_relearning_steps"):
+            try:
+                parse_learning_steps(getattr(self, field))
+            except ValueError as exc:
+                raise ValidationError({field: str(exc)}) from exc
 
 
 class DataImportConfirmation(models.Model):
@@ -662,9 +684,24 @@ class Flashcard(models.Model):
     interval_days = models.PositiveSmallIntegerField(default=0)
     ease_factor = models.PositiveSmallIntegerField(default=250)
     repetitions = models.PositiveSmallIntegerField(default=0)
+    fsrs_state = models.JSONField(null=True, blank=True, default=None)
+    fsrs_history_start_at = models.DateTimeField(null=True, blank=True)
     is_suspended = models.BooleanField(default=False)
     is_archived = models.BooleanField(default=False)
     buried_until = models.DateTimeField(null=True, blank=True)
+
+    def clean(self):
+        super().clean()
+        if self.fsrs_state is not None:
+            try:
+                import json
+                from fsrs import Card
+
+                if not isinstance(self.fsrs_state, dict):
+                    raise ValueError("FSRS state must be an object.")
+                Card.from_json(json.dumps(self.fsrs_state))
+            except (ImportError, TypeError, ValueError, KeyError) as exc:
+                raise ValidationError({"fsrs_state": "Stored FSRS state is invalid."}) from exc
 
     class Meta:
         ordering = ["due_at", "pk"]

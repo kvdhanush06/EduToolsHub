@@ -2,6 +2,7 @@ import calendar as month_calendar
 import copy
 import hashlib
 from datetime import date, datetime, time, timedelta, timezone as datetime_timezone
+from decimal import Decimal
 import json
 import tempfile
 import uuid
@@ -43,7 +44,9 @@ from .services import (convert_length, convert_mass, lookup_dictionary,
                        lookup_wikipedia, search_all_resources, search_books,
                        search_youtube)
 from .task_recurrence import next_due_datetime
-from .spaced_repetition import SCHEDULER_VERSION, next_schedule
+from .spaced_repetition import (
+    FSRS_SCHEDULER_VERSION, SCHEDULER_VERSION, next_fsrs_schedule, next_schedule,
+)
 from .task_dependencies import create_task_dependency
 from .task_suggestions import next_task_for, task_suggestion_reason
 from .study_planner import build_study_plan
@@ -129,6 +132,8 @@ def _export_model_records(user):
                         value = None
                 if hasattr(value, "isoformat"):
                     value = value.isoformat()
+                elif isinstance(value, Decimal):
+                    value = str(value)
                 fields[field.name] = value
             if fields is None:
                 continue
@@ -2026,6 +2031,10 @@ def data_export(request):
                 "daily_review_target": user.preferences.daily_review_target,
                 "daily_new_card_target": user.preferences.daily_new_card_target,
                 "flashcard_max_interval_days": user.preferences.flashcard_max_interval_days,
+                "flashcard_scheduler": user.preferences.flashcard_scheduler,
+                "flashcard_desired_retention": float(user.preferences.flashcard_desired_retention),
+                "flashcard_learning_steps": user.preferences.flashcard_learning_steps,
+                "flashcard_relearning_steps": user.preferences.flashcard_relearning_steps,
                 "timezone": user.preferences.timezone,
                 "theme": user.preferences.theme,
                 "onboarding_complete": user.preferences.onboarding_complete,
@@ -2189,6 +2198,11 @@ def _read_account_archive(upload):
             if model is Flashcard and "buried_until" in expected_fields:
                 legacy_optional_fields.add("buried_until")
                 legacy_defaults["buried_until"] = None
+            if model is Flashcard:
+                for field_name, default_value in (("fsrs_state", None), ("fsrs_history_start_at", None)):
+                    if field_name in expected_fields:
+                        legacy_optional_fields.add(field_name)
+                        legacy_defaults[field_name] = default_value
             if model is PracticeQuestion and "question_type" in expected_fields:
                 legacy_optional_fields.add("question_type")
                 legacy_defaults["question_type"] = "multiple_choice"
@@ -2200,6 +2214,10 @@ def _read_account_archive(upload):
                     ("daily_review_target", 100),
                     ("daily_new_card_target", 20),
                     ("flashcard_max_interval_days", 3650),
+                    ("flashcard_scheduler", "sm2"),
+                    ("flashcard_desired_retention", "0.90"),
+                    ("flashcard_learning_steps", "1m, 10m"),
+                    ("flashcard_relearning_steps", "10m"),
                 ):
                     if field_name in expected_fields:
                         legacy_optional_fields.add(field_name)
@@ -2597,6 +2615,10 @@ def _flashcard_review_context(user, form, reschedule_form=None, reschedule_card_
             card.queue_state = "new"
         elif card.local_due_date < local_today:
             card.queue_state = "overdue"
+        elif preferences.flashcard_scheduler == "fsrs" and card.fsrs_state:
+            card.queue_state = {1: "learning", 2: "due", 3: "relearning"}.get(
+                card.fsrs_state.get("state"), "due"
+            )
         elif (
             card.latest_review_rating == "again"
             and card.repetitions == 0
@@ -2621,6 +2643,10 @@ def _flashcard_review_context(user, form, reschedule_form=None, reschedule_card_
         "reviews_remaining_today": reviews_remaining_today,
         "daily_new_card_target": preferences.daily_new_card_target,
         "flashcard_max_interval_days": preferences.flashcard_max_interval_days,
+        "flashcard_scheduler": preferences.flashcard_scheduler,
+        "flashcard_desired_retention": preferences.flashcard_desired_retention,
+        "flashcard_learning_steps": preferences.flashcard_learning_steps,
+        "flashcard_relearning_steps": preferences.flashcard_relearning_steps,
         "new_cards_introduced_today": new_cards_introduced_today,
         "new_cards_remaining_today": new_cards_remaining_today,
         "cards": cards.select_related("source_note").prefetch_related("reviews")[:100],
@@ -2649,16 +2675,32 @@ def review_flashcard(request, pk):
             ),
             pk=pk, user=request.user, is_archived=False, is_suspended=False,
         )
+        preferences = UserPreferences.objects.filter(user=request.user).first() or UserPreferences()
         review, created = FlashcardReview.objects.get_or_create(
             card=card, submission_key=submission_key,
-            defaults={"rating": rating, "scheduler_version": SCHEDULER_VERSION},
+            defaults={
+                "rating": rating,
+                "scheduler_version": (
+                    FSRS_SCHEDULER_VERSION if preferences.flashcard_scheduler == "fsrs"
+                    else SCHEDULER_VERSION
+                ),
+            },
         )
         if created:
-            preferences = UserPreferences.objects.filter(user=request.user).first() or UserPreferences()
-            schedule = next_schedule(
-                card, rating, reviewed_at=review.reviewed_at,
-                max_interval_days=preferences.flashcard_max_interval_days,
-            )
+            if preferences.flashcard_scheduler == "fsrs":
+                historical_reviews = card.reviews.exclude(pk=review.pk).order_by("reviewed_at", "pk")
+                schedule = next_fsrs_schedule(
+                    card, rating, preferences, reviewed_at=review.reviewed_at,
+                    history=historical_reviews,
+                )
+            else:
+                schedule = next_schedule(
+                    card, rating, reviewed_at=review.reviewed_at,
+                    max_interval_days=preferences.flashcard_max_interval_days,
+                )
+                # If the account switches back to SM-2, future FSRS opt-in will
+                # rebuild state from the immutable review history.
+                schedule["fsrs_state"] = None
             for field, value in schedule.items():
                 setattr(card, field, value)
             card.save(update_fields=list(schedule))
@@ -2719,7 +2761,12 @@ def reset_flashcard(request, pk):
         card.interval_days = 0
         card.ease_factor = 250
         card.repetitions = 0
-        card.save(update_fields=["due_at", "interval_days", "ease_factor", "repetitions"])
+        card.fsrs_state = None
+        card.fsrs_history_start_at = timezone.now()
+        card.save(update_fields=[
+            "due_at", "interval_days", "ease_factor", "repetitions",
+            "fsrs_state", "fsrs_history_start_at",
+        ])
     messages.success(request, "Flashcard schedule reset. Review history was kept.")
     return redirect("flashcards")
 
@@ -2756,7 +2803,11 @@ def reschedule_flashcard(request, pk):
                 is_archived=False,
             )
             card.due_at = form.cleaned_data["due_at"]
-            card.save(update_fields=["due_at"])
+            update_fields = ["due_at"]
+            if card.fsrs_state:
+                card.fsrs_state["due"] = card.due_at.astimezone(datetime_timezone.utc).isoformat()
+                update_fields.append("fsrs_state")
+            card.save(update_fields=update_fields)
         messages.success(request, "Flashcard due date updated. Review history was kept.")
         return redirect("flashcards")
 
