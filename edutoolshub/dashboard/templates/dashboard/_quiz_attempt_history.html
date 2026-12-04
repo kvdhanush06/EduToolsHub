@@ -1,0 +1,17 @@
+{% if attempt_history %}
+<section class="mt-4" aria-labelledby="quiz-attempt-history-heading">
+    <h2 class="h5" id="quiz-attempt-history-heading">Recent attempts</h2>
+    <p class="small text-muted">Scores are shown chronologically and describe these attempts only.</p>
+    <div class="table-responsive">
+        <table class="table table-sm">
+            <caption class="visually-hidden">Recent quiz attempt scores, oldest to newest</caption>
+            <thead><tr><th scope="col">Submitted</th><th scope="col">Score</th><th scope="col">Percent</th></tr></thead>
+            <tbody>
+            {% for item in attempt_history %}
+                <tr><td><time datetime="{{ item.submitted_at|date:'c' }}">{{ item.submitted_at|date:'M j, Y H:i' }}</time></td><td>{{ item.score }} / {{ item.question_count }}</td><td>{{ item.score_percentage }}%</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}

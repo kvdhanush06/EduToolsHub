@@ -12,5 +12,6 @@
         {% for choice in question.choices %}<div class="form-check"><input class="form-check-input" type="radio" name="question_{{ question.pk }}" id="answer-{{ question.pk }}-{{ forloop.counter0 }}" value="{{ forloop.counter0 }}" required><label class="form-check-label" for="answer-{{ question.pk }}-{{ forloop.counter0 }}">{{ choice }}</label></div>{% endfor %}
         {% endif %}
     </fieldset>{% endfor %}<button class="btn btn-primary" type="submit">Submit answers</button></form>
+    {% include 'dashboard/_quiz_attempt_history.html' %}
 </main>
 {% endblock content %}

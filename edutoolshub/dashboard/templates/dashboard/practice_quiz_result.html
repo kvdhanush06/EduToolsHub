@@ -9,6 +9,7 @@
         {% if not result.is_correct %}<p>Correct answer: {{ result.correct }}</p>{% endif %}
         {% if result.question.explanation %}<p>{{ result.question.explanation }}</p>{% endif %}
     </article>{% endfor %}
+    {% include 'dashboard/_quiz_attempt_history.html' %}
     <a class="btn btn-outline-primary" href="{% url 'practice-quizzes' %}">Back to quizzes</a>
 </main>
 {% endblock content %}

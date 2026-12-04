@@ -2873,6 +2873,17 @@ def practice_quizzes(request):
     return render(request, "dashboard/practice_quizzes.html", {"form": form, "quizzes": quizzes})
 
 
+def _quiz_attempt_history(quiz, user, limit=10):
+    """Return recent owner-scoped attempts in chronological order with factual percentages."""
+    attempts = list(
+        QuizAttempt.objects.filter(quiz=quiz, user=user, quiz__user=user)
+        .order_by("-submitted_at", "-pk")[:limit]
+    )
+    for attempt in attempts:
+        attempt.score_percentage = round(attempt.score * 100 / attempt.question_count) if attempt.question_count else 0
+    return list(reversed(attempts))
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def practice_quiz(request, pk):
@@ -2916,6 +2927,7 @@ def practice_quiz(request, pk):
         attempt = QuizAttempt.objects.get(quiz=quiz, user=request.user, submission_key=submission_key)
         return render(request, "dashboard/practice_quiz_result.html", {
             "quiz": quiz, "attempt": attempt,
+            "attempt_history": _quiz_attempt_history(quiz, request.user),
             "has_text_answer": any(question.question_type in {"short_answer", "fill_in_blank"} for question in questions),
             "results": [{
                 "question": question,
@@ -2943,6 +2955,7 @@ def practice_quiz(request, pk):
         })
     return render(request, "dashboard/practice_quiz.html", {
         "quiz": quiz, "questions": questions, "submission_key": uuid.uuid4().hex,
+        "attempt_history": _quiz_attempt_history(quiz, request.user),
     })
 
 
