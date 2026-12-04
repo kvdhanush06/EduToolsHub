@@ -11,6 +11,10 @@ load_dotenv()
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEBUG = os.environ.get("DEBUG", "False").strip().lower() == "true"
 IS_TESTING = "test" in sys.argv
+AI_PROVIDER = os.environ.get("AI_PROVIDER", "openai_compatible").strip().lower()
+AI_API_BASE_URL = os.environ.get("AI_API_BASE_URL", "").strip()
+AI_API_KEY = os.environ.get("AI_API_KEY", "").strip()
+AI_MODEL = os.environ.get("AI_MODEL", "").strip()
 
 SECRET_KEY = os.environ.get("SECRET_KEY")
 if not SECRET_KEY:
