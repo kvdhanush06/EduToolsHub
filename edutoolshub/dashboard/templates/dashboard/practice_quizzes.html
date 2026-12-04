@@ -4,7 +4,7 @@
 {% block content %}
 <main class="container py-4">
     <h1 class="h2">Practice quizzes</h1>
-    <p class="text-muted">Create short multiple-choice or true-or-false practice from your own material. Scores are checked against the saved answer key.</p>
+    <p class="text-muted">Create multiple-choice, true-or-false, short-answer, or fill-in-the-blank practice from your own material. Answers are checked against the saved answer key.</p>
     <details class="mb-4"><summary>Create a quiz</summary><form method="post" class="mt-3">{% csrf_token %}{{ form|crispy }}<button class="btn btn-primary" type="submit">Save quiz</button></form></details>
     <h2 class="h4">Your quizzes</h2>
     {% for quiz in quizzes %}<article class="border rounded p-3 mb-3"><h3 class="h5"><a href="{% url 'practice-quiz' quiz.pk %}">{{ quiz.title }}</a></h3><p class="mb-0">{{ quiz.questions.count }} question{{ quiz.questions.count|pluralize }}{% if quiz.source_note %} · From {{ quiz.source_note.title }}{% endif %}</p></article>

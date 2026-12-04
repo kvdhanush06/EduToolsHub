@@ -696,10 +696,12 @@ class PracticeQuiz(models.Model):
 
 
 class PracticeQuestion(models.Model):
+    FILL_IN_BLANK_MARKER = "____"
     QUESTION_TYPE_CHOICES = [
         ("multiple_choice", "Multiple choice"),
         ("true_false", "True or false"),
         ("short_answer", "Short answer"),
+        ("fill_in_blank", "Fill in the blank"),
     ]
     quiz = models.ForeignKey(PracticeQuiz, on_delete=models.CASCADE, related_name="questions")
     prompt = models.CharField(max_length=1000)
@@ -710,17 +712,20 @@ class PracticeQuestion(models.Model):
 
     def clean(self):
         super().clean()
-        minimum_choices = 1 if self.question_type == "short_answer" else 2
+        if self.question_type == "fill_in_blank" and self.FILL_IN_BLANK_MARKER not in self.prompt:
+            raise ValidationError({"prompt": "Include ____ where the learner should fill in the missing answer."})
+        text_answer = self.question_type in {"short_answer", "fill_in_blank"}
+        minimum_choices = 1 if text_answer else 2
         if not isinstance(self.choices, list) or not minimum_choices <= len(self.choices) <= 6:
-            raise ValidationError({"choices": "A short-answer question needs 1 to 6 accepted answers; other questions need 2 to 6 choices."})
+            raise ValidationError({"choices": "A text-answer question needs 1 to 6 accepted answers; other questions need 2 to 6 choices."})
         if any(not isinstance(choice, str) or not choice.strip() for choice in self.choices):
             raise ValidationError({"choices": "Answer choices must be non-empty text."})
         if len({choice.strip().casefold() for choice in self.choices}) != len(self.choices):
             raise ValidationError({"choices": "Answer choices must be distinct."})
         if self.correct_index >= len(self.choices):
             raise ValidationError({"correct_index": "Correct answer must point to a listed choice."})
-        if self.question_type == "short_answer" and self.correct_index != 0:
-            raise ValidationError({"correct_index": "Short-answer questions use the first accepted answer as the displayed answer."})
+        if text_answer and self.correct_index != 0:
+            raise ValidationError({"correct_index": "Text-answer questions use the first accepted answer as the displayed answer."})
 
     def save(self, *args, **kwargs):
         self.full_clean()

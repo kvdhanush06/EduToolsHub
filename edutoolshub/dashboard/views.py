@@ -2759,9 +2759,9 @@ def practice_quiz(request, pk):
         answers, score = {}, 0
         for question in questions:
             value = request.POST.get(f"question_{question.pk}", "")
-            if question.question_type == "short_answer":
+            if question.question_type in {"short_answer", "fill_in_blank"}:
                 if not value.strip() or len(value) > 2000:
-                    return HttpResponseBadRequest("Enter a short answer of up to 2,000 characters.")
+                    return HttpResponseBadRequest("Enter a text answer of up to 2,000 characters.")
                 answers[str(question.pk)] = value
                 normalized = value.strip().casefold()
                 score += normalized in {choice.strip().casefold() for choice in question.choices}
@@ -2779,19 +2779,19 @@ def practice_quiz(request, pk):
         attempt = QuizAttempt.objects.get(quiz=quiz, user=request.user, submission_key=submission_key)
         return render(request, "dashboard/practice_quiz_result.html", {
             "quiz": quiz, "attempt": attempt,
-            "has_short_answer": any(question.question_type == "short_answer" for question in questions),
+            "has_text_answer": any(question.question_type in {"short_answer", "fill_in_blank"} for question in questions),
             "results": [{
                 "question": question,
                 "selected": (
                     attempt.answers[str(question.pk)]
-                    if question.question_type == "short_answer"
+                    if question.question_type in {"short_answer", "fill_in_blank"}
                     else question.choices[attempt.answers[str(question.pk)]]
                 ),
-                "correct": question.choices[0 if question.question_type == "short_answer" else question.correct_index],
+                "correct": question.choices[0 if question.question_type in {"short_answer", "fill_in_blank"} else question.correct_index],
                 "is_correct": (
                     attempt.answers[str(question.pk)].strip().casefold()
                     in {choice.strip().casefold() for choice in question.choices}
-                    if question.question_type == "short_answer"
+                    if question.question_type in {"short_answer", "fill_in_blank"}
                     else attempt.answers[str(question.pk)] == question.correct_index
                 ),
             } for question in questions],
