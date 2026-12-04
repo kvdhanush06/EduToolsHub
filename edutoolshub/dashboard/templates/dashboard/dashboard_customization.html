@@ -1,0 +1,20 @@
+{% extends 'dashboard/base.html' %}
+{% block title %}Customize dashboard - EduToolsHub{% endblock title %}
+{% block content %}
+<main class="container py-4">
+  <h1 class="h2">Customize your dashboard</h1>
+  <p class="text-muted">Choose which work sections appear on your dashboard. Summary cards and quick actions stay available.</p>
+  <form method="post" class="card card-body mt-3">
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="alert alert-danger" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+    <fieldset>
+      <legend class="h5">Visible sections</legend>
+      {% for checkbox in form.visible_sections %}
+      <div class="form-check mb-2">{{ checkbox.tag }} <label class="form-check-label" for="{{ checkbox.id_for_label }}">{{ checkbox.choice_label }}</label></div>
+      {% endfor %}
+      {% for error in form.visible_sections.errors %}<p class="text-danger" role="alert">{{ error }}</p>{% endfor %}
+    </fieldset>
+    <div class="d-flex gap-2 mt-3"><button class="btn btn-primary" type="submit">Save layout</button><a class="btn btn-outline-secondary" href="{% url 'home' %}">Cancel</a></div>
+  </form>
+</main>
+{% endblock content %}

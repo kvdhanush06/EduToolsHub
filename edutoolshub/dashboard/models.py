@@ -416,7 +416,19 @@ class HomeworkStep(models.Model):
         return self.title
 
 
+def default_dashboard_sections():
+    return ["workload", "today_tasks", "overdue_homework", "upcoming_homework", "recent_notes", "recent_resources"]
+
+
 class UserPreferences(models.Model):
+    DASHBOARD_SECTIONS = [
+        ("workload", "Weekly workload"),
+        ("today_tasks", "Today's tasks"),
+        ("overdue_homework", "Overdue homework"),
+        ("upcoming_homework", "Upcoming homework"),
+        ("recent_notes", "Recently edited notes"),
+        ("recent_resources", "Recently opened resources"),
+    ]
     ACADEMIC_LEVEL_CHOICES = [
         ("", "Not set"),
         ("school", "School"),
@@ -442,6 +454,7 @@ class UserPreferences(models.Model):
     study_reminders = models.BooleanField(default=False)
     daily_summary = models.BooleanField(default=False)
     weekly_summary = models.BooleanField(default=False)
+    dashboard_sections = models.JSONField(default=default_dashboard_sections)
     reminder_minutes = models.PositiveSmallIntegerField(default=60)
     daily_review_target = models.PositiveSmallIntegerField(default=100)
     daily_new_card_target = models.PositiveSmallIntegerField(default=20)
@@ -472,6 +485,16 @@ class UserPreferences(models.Model):
 
     def clean(self):
         super().clean()
+        allowed_dashboard_sections = set(dict(self.DASHBOARD_SECTIONS))
+        if (
+            not isinstance(self.dashboard_sections, list)
+            or any(
+                not isinstance(value, str) or value not in allowed_dashboard_sections
+                for value in self.dashboard_sections
+            )
+            or len(set(self.dashboard_sections)) != len(self.dashboard_sections)
+        ):
+            raise ValidationError({"dashboard_sections": "Choose valid dashboard sections."})
         if self.flashcard_scheduler not in {"sm2", "fsrs"}:
             raise ValidationError({"flashcard_scheduler": "Choose SM-2 or FSRS."})
         if not Decimal("0.70") <= self.flashcard_desired_retention <= Decimal("0.97"):

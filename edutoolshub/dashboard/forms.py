@@ -261,6 +261,21 @@ class UserPreferencesForm(forms.ModelForm):
             raise forms.ValidationError(str(exc)) from exc
         return ", ".join(part.strip().lower() for part in value.split(",") if part.strip())
 
+
+class DashboardCustomizationForm(forms.Form):
+    visible_sections = forms.MultipleChoiceField(
+        choices=UserPreferences.DASHBOARD_SECTIONS,
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        label="Dashboard sections",
+    )
+
+    def clean_visible_sections(self):
+        selected = self.cleaned_data["visible_sections"]
+        if not selected:
+            raise forms.ValidationError("Keep at least one dashboard section visible.")
+        return selected
+
     def clean_flashcard_learning_steps(self):
         return self._clean_flashcard_steps("flashcard_learning_steps", "1m, 10m")
 

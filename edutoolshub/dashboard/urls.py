@@ -20,6 +20,7 @@ urlpatterns = [
     path("data/export/archive/", views.data_export_archive, name="data-export-archive"),
     path("data/import/", views.data_import, name="data-import"),
     path("preferences/", views.update_preferences, name="preferences"),
+    path("preferences/dashboard/", views.dashboard_customization, name="dashboard-customization"),
     path("account/delete/", views.account_delete, name="account-delete"),
     path("notifications/", views.notification_list, name="notifications"),
     path("notifications/<int:pk>/read/", views.notification_read, name="notification-read"),

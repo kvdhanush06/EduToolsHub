@@ -10,6 +10,7 @@
       <a class="btn btn-outline-primary" href="{% url 'notes' %}">New note</a>
       <a class="btn btn-outline-primary" href="{% url 'homework' %}">Homework</a>
       <a class="btn btn-outline-secondary" href="{% url 'resource-search' %}">Search resources</a>
+      <a class="btn btn-outline-secondary" href="{% url 'dashboard-customization' %}">Customize dashboard</a>
       {% if active_study_session %}<a class="btn btn-success" href="{% url 'study-mode' %}">Continue study session</a>{% else %}<form method="post" action="{% url 'study-start' %}">{% csrf_token %}<button class="btn btn-success" type="submit">Start study session</button></form>{% endif %}
     </div>
   </header>
@@ -21,7 +22,7 @@
     <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><p class="text-muted mb-1">Study this week</p><p class="h3 mb-0">{{ weekly_study_minutes }} <span class="fs-6 text-muted">minutes</span></p><a href="{% url 'study-mode' %}">Study activity</a></div></div></div>
   </div>
   <div class="row g-4">
-    <section class="col-12" aria-labelledby="weekly-workload-title">
+    {% if "workload" in dashboard_sections %}<section class="col-12" aria-labelledby="weekly-workload-title">
       <div class="card"><div class="card-body">
         <h2 class="h4" id="weekly-workload-title">Workload for the next 7 days</h2>
         <p class="text-muted">Estimated time for open, scheduled tasks and assignments. Unscheduled work is not included.</p>
@@ -39,32 +40,32 @@
         </ol>
         {% else %}<p class="mb-0">No open work is scheduled for the next seven days. <a href="{% url 'todo' %}">Schedule a task</a> or <a href="{% url 'homework' %}">add an assignment</a>.</p>{% endif %}
       </div></div>
-    </section>
-    <section class="col-12 col-lg-6" aria-labelledby="today-tasks-title">
+    </section>{% endif %}
+    {% if "today_tasks" in dashboard_sections %}<section class="col-12 col-lg-6" aria-labelledby="today-tasks-title">
       <div class="d-flex justify-content-between align-items-center"><h2 class="h4" id="today-tasks-title">Today's tasks</h2><a href="{% url 'todo' %}">View all</a></div>
       {% if today_tasks %}<ul class="list-group">{% for task in today_tasks %}<li class="list-group-item d-flex justify-content-between"><span>{{ task.title }}</span><span class="badge text-bg-light">{{ task.get_priority_display }}</span></li>{% endfor %}</ul>
       {% else %}<div class="alert alert-light">No tasks due today. <a href="{% url 'todo' %}">Add a task</a>.</div>{% endif %}
-    </section>
-    <section class="col-12 col-lg-6" aria-labelledby="overdue-homework-title">
+    </section>{% endif %}
+    {% if "overdue_homework" in dashboard_sections %}<section class="col-12 col-lg-6" aria-labelledby="overdue-homework-title">
       <div class="d-flex justify-content-between align-items-center"><h2 class="h4" id="overdue-homework-title">Overdue homework</h2><a href="{% url 'homework' %}">View all</a></div>
       {% if overdue_homework %}<ul class="list-group">{% for item in overdue_homework %}<li class="list-group-item"><strong>{{ item.title }}</strong><span class="text-muted"> · {{ item.subject }} · due {{ item.due|date:"M j" }}</span></li>{% endfor %}</ul>
       {% else %}<p class="text-muted">No overdue assignments.</p>{% endif %}
-    </section>
-    <section class="col-12 col-lg-6" aria-labelledby="upcoming-homework-title">
+    </section>{% endif %}
+    {% if "upcoming_homework" in dashboard_sections %}<section class="col-12 col-lg-6" aria-labelledby="upcoming-homework-title">
       <h2 class="h4" id="upcoming-homework-title">Upcoming homework</h2>
       {% if upcoming_homework %}<ul class="list-group">{% for item in upcoming_homework %}<li class="list-group-item d-flex justify-content-between"><span>{{ item.title }} <small class="text-muted">{{ item.subject }}</small></span><time datetime="{{ item.due|date:'c' }}">{{ item.due|date:"M j" }}</time></li>{% endfor %}</ul>
       {% else %}<p class="text-muted">No upcoming homework. <a href="{% url 'homework' %}">Add an assignment</a>.</p>{% endif %}
-    </section>
-    <section class="col-12 col-lg-6" aria-labelledby="recent-notes-title">
+    </section>{% endif %}
+    {% if "recent_notes" in dashboard_sections %}<section class="col-12 col-lg-6" aria-labelledby="recent-notes-title">
       <div class="d-flex justify-content-between align-items-center"><h2 class="h4" id="recent-notes-title">Recently edited notes</h2><a href="{% url 'notes' %}">View all</a></div>
       {% if recent_notes %}<ul class="list-group">{% for note in recent_notes %}<li class="list-group-item"><a href="{% url 'notes-detail' note.pk %}">{{ note.title }}</a></li>{% endfor %}</ul>
       {% else %}<p class="text-muted">Keep useful study notes here. <a href="{% url 'notes' %}">Create a note</a>.</p>{% endif %}
-    </section>
-    <section class="col-12 col-lg-6" aria-labelledby="recent-resources-title">
+    </section>{% endif %}
+    {% if "recent_resources" in dashboard_sections %}<section class="col-12 col-lg-6" aria-labelledby="recent-resources-title">
       <div class="d-flex justify-content-between align-items-center"><h2 class="h4" id="recent-resources-title">Recently opened resources</h2><a href="{% url 'saved-resources' %}">View library</a></div>
       {% if recent_resources %}<ul class="list-group">{% for resource in recent_resources %}<li class="list-group-item d-flex justify-content-between gap-2"><a href="{% url 'open-saved-resource' resource.pk %}">{{ resource.title }}</a><time class="text-muted" datetime="{{ resource.last_accessed_at|date:'c' }}">{{ resource.last_accessed_at|date:"M j" }}</time></li>{% endfor %}</ul>
       {% else %}<p class="text-muted">Resources you open from your saved library will appear here. <a href="{% url 'resource-search' %}">Find a resource</a>.</p>{% endif %}
-    </section>
+    </section>{% endif %}
   </div>
 </main>
 {% else %}

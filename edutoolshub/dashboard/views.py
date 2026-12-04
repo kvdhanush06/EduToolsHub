@@ -30,7 +30,7 @@ from django.utils import timezone
 from django.views import generic
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .forms import (CalendarEventRescheduleForm, CalendarImportForm, ConversationLengthForm, ConversationMassForm, FlashcardForm, FlashcardRescheduleForm, HomeworkAttachmentForm, NoteAttachmentForm, NoteFolderForm, PracticeQuizForm,
+from .forms import (CalendarEventRescheduleForm, CalendarImportForm, ConversationLengthForm, ConversationMassForm, DashboardCustomizationForm, FlashcardForm, FlashcardRescheduleForm, HomeworkAttachmentForm, NoteAttachmentForm, NoteFolderForm, PracticeQuizForm,
                     AccountDeletionForm, CalendarEventForm, ConversionForm, DashboardForm, HomeWorkForm,
                     HomeworkStepForm, NotesForm, StudyGoalForm, StudySessionForm,
                     OnboardingForm, ToDoForm, TodoDependencyForm, TodoSubtaskForm,
@@ -164,6 +164,7 @@ def home(request):
         "username": request.user.username if request.user.is_authenticated else None
     }
     if request.user.is_authenticated:
+        preferences, _created = UserPreferences.objects.get_or_create(user=request.user)
         today = timezone.localdate()
         task_queryset = Todo.objects.filter(user=request.user, is_archived=False)
         homework_queryset = HomeWork.objects.filter(user=request.user)
@@ -229,6 +230,7 @@ def home(request):
         ).only("started_at", "ended_at", "paused_seconds"):
             study_seconds += session.duration_seconds
         context.update({
+            "dashboard_sections": set(preferences.dashboard_sections),
             "today_tasks": today_tasks,
             "upcoming_homework": homework_queryset.filter(
                 is_finished=False, due__date__gte=today
@@ -1823,6 +1825,24 @@ def update_preferences(request):
 
 @login_required
 @require_http_methods(["GET", "POST"])
+def dashboard_customization(request):
+    preferences, _created = UserPreferences.objects.get_or_create(user=request.user)
+    if request.method == "POST":
+        form = DashboardCustomizationForm(request.POST)
+        if form.is_valid():
+            preferences.dashboard_sections = form.cleaned_data["visible_sections"]
+            preferences.save(update_fields=["dashboard_sections", "updated_at"])
+            messages.success(request, "Dashboard layout updated.")
+            return redirect("home")
+    else:
+        form = DashboardCustomizationForm(initial={
+            "visible_sections": preferences.dashboard_sections,
+        })
+    return render(request, "dashboard/dashboard_customization.html", {"form": form})
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
 def account_delete(request):
     if request.method == "POST":
         form = AccountDeletionForm(request.POST)
@@ -2242,6 +2262,10 @@ def _read_account_archive(upload):
                     ("flashcard_desired_retention", "0.90"),
                     ("flashcard_learning_steps", "1m, 10m"),
                     ("flashcard_relearning_steps", "10m"),
+                    ("dashboard_sections", [
+                        "workload", "today_tasks", "overdue_homework", "upcoming_homework",
+                        "recent_notes", "recent_resources",
+                    ]),
                 ):
                     if field_name in expected_fields:
                         legacy_optional_fields.add(field_name)
