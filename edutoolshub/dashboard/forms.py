@@ -7,7 +7,7 @@ from django.contrib.auth.models import User
 from django.utils import timezone
 from pathlib import Path
 
-from .models import CalendarEvent, Flashcard, HomeWork, HomeworkStep, NoteFolder, Notes, PracticeQuestion, StudyGoal, StudySession, Todo, TodoSubtask, UserPreferences
+from .models import AIStudyJob, CalendarEvent, Flashcard, HomeWork, HomeworkStep, NoteFolder, Notes, PracticeQuestion, StudyGoal, StudySession, Todo, TodoSubtask, UserPreferences
 
 
 class PracticeQuizForm(forms.Form):
@@ -290,12 +290,21 @@ class AIQuestionForm(forms.Form):
         help_text="Only the selected note is sent with your question. Archived notes are not available.",
         widget=forms.Select(attrs={"class": "form-select"}),
     )
+    response_style = forms.ChoiceField(
+        choices=AIStudyJob.RESPONSE_STYLE_CHOICES,
+        initial="clear", required=False,
+        label="Answer style",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["context_note"].queryset = Notes.objects.filter(
             user=user, is_archived=False,
         ).order_by("title", "pk")
+
+    def clean_response_style(self):
+        return self.cleaned_data.get("response_style") or "clear"
 
     def clean_flashcard_learning_steps(self):
         return self._clean_flashcard_steps("flashcard_learning_steps", "1m, 10m")

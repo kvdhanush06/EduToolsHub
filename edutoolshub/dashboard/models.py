@@ -530,6 +530,11 @@ class AIRequestBucket(models.Model):
 
 
 class AIStudyJob(models.Model):
+    RESPONSE_STYLE_CHOICES = [
+        ("clear", "Clear explanation"),
+        ("step_by_step", "Step-by-step hints"),
+        ("worked_example", "Worked example"),
+    ]
     STATUS_CHOICES = [
         ("pending", "Pending"),
         ("processing", "Processing"),
@@ -550,6 +555,7 @@ class AIStudyJob(models.Model):
     )
     context_title = models.CharField(max_length=200, blank=True, default="")
     context_text = models.CharField(max_length=12000, blank=True, default="")
+    response_style = models.CharField(max_length=20, choices=RESPONSE_STYLE_CHOICES, default="clear")
     answer = models.TextField(blank=True, default="")
     status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="pending")
     failure_code = models.CharField(max_length=32, choices=FAILURE_CHOICES, blank=True, default="")

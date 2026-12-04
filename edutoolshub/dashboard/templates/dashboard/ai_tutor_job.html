@@ -9,6 +9,7 @@
     <p class="mb-0">{{ job.question|linebreaksbr }}</p>
   </section>
   <p><strong>Status:</strong> {{ job.get_status_display }}</p>
+  <p><strong>Answer style:</strong> {{ job.get_response_style_display }}</p>
   {% if job.status == "complete" %}
     <section class="card card-body" aria-labelledby="generated-answer-title">
       <h2 class="h5" id="generated-answer-title">AI-generated answer</h2>

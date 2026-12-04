@@ -52,13 +52,17 @@ def process_ai_tutor_jobs(limit=10):
         job = AIStudyJob.objects.get(pk=job_id)
         try:
             if job.context_title:
-                answer = generate_tutor_answer(
-                    job.question,
-                    context_title=job.context_title,
-                    context_text=job.context_text,
-                )
+                kwargs = {"context_title": job.context_title, "context_text": job.context_text}
+                if job.response_style != "clear":
+                    kwargs["response_style"] = job.response_style
+                answer = generate_tutor_answer(job.question, **kwargs)
             else:
-                answer = generate_tutor_answer(job.question)
+                if job.response_style == "clear":
+                    answer = generate_tutor_answer(job.question)
+                else:
+                    answer = generate_tutor_answer(
+                        job.question, response_style=job.response_style,
+                    )
         except AIProviderUnavailable:
             AIStudyJob.objects.filter(pk=job_id, status="processing").update(
                 status="failed", failure_code="provider_unavailable", updated_at=timezone.now(),

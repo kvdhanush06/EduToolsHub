@@ -1913,6 +1913,7 @@ def ai_tutor(request):
                                if form.cleaned_data["context_note"] else ""),
                 context_text=(form.cleaned_data["context_note"].description[:12000]
                               if form.cleaned_data["context_note"] else ""),
+                response_style=form.cleaned_data["response_style"],
             )
             messages.info(request, "Your question is queued. Refresh its page after the worker processes it.")
             return redirect("ai-tutor-job", pk=job.pk)
@@ -2197,6 +2198,7 @@ def data_export(request):
                 "question": item.question,
                 "context_note_title": item.context_title,
                 "context_note_text": item.context_text,
+                "response_style": item.response_style,
                 "answer": item.answer,
                 "status": item.status,
                 "created_at": item.created_at.isoformat(),
@@ -2385,6 +2387,26 @@ def _read_account_archive(upload):
                     ("planned_task", None),
                     ("planned_homework", None),
                     ("planned_minutes", 0),
+                ):
+                    if field_name in expected_fields:
+                        legacy_optional_fields.add(field_name)
+                        legacy_defaults[field_name] = default_value
+            if model is AIStudyJob:
+                for field_name, default_value in (
+                    ("context_note", None),
+                    ("context_title", ""),
+                    ("context_text", ""),
+                    ("response_style", "clear"),
+                ):
+                    if field_name in expected_fields:
+                        legacy_optional_fields.add(field_name)
+                        legacy_defaults[field_name] = default_value
+            if model is AIStudyJob:
+                for field_name, default_value in (
+                    ("context_note", None),
+                    ("context_title", ""),
+                    ("context_text", ""),
+                    ("response_style", "clear"),
                 ):
                     if field_name in expected_fields:
                         legacy_optional_fields.add(field_name)
