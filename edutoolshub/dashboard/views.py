@@ -38,6 +38,7 @@ from .forms import (CalendarEventRescheduleForm, CalendarImportForm, Conversatio
 from .models import CalendarEvent, DataImportConfirmation, Flashcard, FlashcardReview, HomeWork, HomeworkAttachment, HomeworkStep, NoteAttachment, NoteFolder, NoteLink, Notes, NoteRevision, Notification, PracticeQuestion, PracticeQuiz, QuizAttempt, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
 from .markdown_service import render_markdown
 from .calendar_recurrence import event_occurrences, reschedule_event_series
+from .flashcard_cloze import cloze_prompt, has_cloze_markup
 from .ics_import import MAX_ICS_BYTES, parse_ics_events
 from .search_query import filter_all_tokens
 from .services import (convert_length, convert_mass, lookup_dictionary,
@@ -2611,6 +2612,8 @@ def _flashcard_review_context(user, form, reschedule_form=None, reschedule_card_
     due_card_list = reviewed_due_cards + new_due_cards
     queue_state_counts = {"new": 0, "learning": 0, "relearning": 0, "overdue": 0, "due": 0}
     for card in due_card_list:
+        card.has_cloze = has_cloze_markup(card.question)
+        card.cloze_prompt = cloze_prompt(card.question) if card.has_cloze else card.question
         if card.latest_review_rating is None:
             card.queue_state = "new"
         elif card.local_due_date < local_today:

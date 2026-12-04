@@ -692,6 +692,10 @@ class Flashcard(models.Model):
 
     def clean(self):
         super().clean()
+        from .flashcard_cloze import CLOZE_VALIDATION_MESSAGE, has_cloze_markup, validate_cloze_markup
+
+        if has_cloze_markup(self.question) and not validate_cloze_markup(self.question):
+            raise ValidationError({"question": CLOZE_VALIDATION_MESSAGE})
         if self.fsrs_state is not None:
             try:
                 import json
