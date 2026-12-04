@@ -1895,7 +1895,9 @@ def data_export(request):
             {"title": quiz.title, "source_note": quiz.source_note.title if quiz.source_note_id else None,
              "questions": [{"prompt": question.prompt, "question_type": question.question_type,
                             "choices": question.choices, "correct_index": question.correct_index,
-                            "correct_indices": question.correct_indices, "explanation": question.explanation}
+                            "correct_indices": question.correct_indices,
+                            "distractor_explanations": question.distractor_explanations,
+                            "explanation": question.explanation}
                            for question in quiz.questions.all()],
              "attempts": [{"score": attempt.score, "question_count": attempt.question_count,
                            "submitted_at": attempt.submitted_at.isoformat()}
@@ -2228,6 +2230,9 @@ def _read_account_archive(upload):
             if model is PracticeQuestion and "correct_indices" in expected_fields:
                 legacy_optional_fields.add("correct_indices")
                 legacy_defaults["correct_indices"] = None
+            if model is PracticeQuestion and "distractor_explanations" in expected_fields:
+                legacy_optional_fields.add("distractor_explanations")
+                legacy_defaults["distractor_explanations"] = []
             if model is UserPreferences:
                 for field_name, default_value in (
                     ("daily_review_target", 100),
@@ -2864,6 +2869,7 @@ def practice_quizzes(request):
                     choices=form.cleaned_data["choices"],
                     correct_index=form.cleaned_data["correct_index"] - 1,
                     correct_indices=form.cleaned_data["correct_indices"],
+                    distractor_explanations=form.cleaned_data["distractor_explanations"],
                     explanation=form.cleaned_data["explanation"],
                 )
             return redirect("practice-quiz", pk=quiz.pk)
@@ -2950,6 +2956,13 @@ def practice_quiz(request, pk):
                     in {choice.strip().casefold() for choice in question.choices}
                     if question.question_type in {"short_answer", "fill_in_blank"}
                     else attempt.answers[str(question.pk)] == question.correct_index
+                ),
+                "distractor_explanation": (
+                    question.distractor_explanations[attempt.answers[str(question.pk)]]
+                    if (question.question_type == "multiple_choice"
+                        and attempt.answers[str(question.pk)] != question.correct_index
+                        and len(question.distractor_explanations) == len(question.choices))
+                    else ""
                 ),
             } for question in questions],
         })

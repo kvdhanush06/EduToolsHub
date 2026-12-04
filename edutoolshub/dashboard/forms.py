@@ -27,6 +27,11 @@ class PracticeQuizForm(forms.Form):
     choices = forms.CharField(max_length=1000, required=False, label="Choices or accepted answers", help_text="Multiple choice or multiple select: enter 2–6 choices, one per line. Short answer or fill-in-the-blank: enter 1–6 accepted answers, one per line. True or false: leave blank.", widget=forms.Textarea(attrs={"rows": 4}))
     correct_index = forms.IntegerField(min_value=1, required=False, help_text="For multiple choice, number the correct choice from 1. Multiple select uses the separate list field.")
     correct_indices = forms.CharField(max_length=30, required=False, label="Correct choice numbers (multiple select)", help_text="Enter the 1-based position of each correct choice, separated by commas (for example, 1, 3).")
+    distractor_explanations = forms.CharField(
+        max_length=12000, required=False,
+        help_text="Optional for multiple choice: enter one explanation per choice in the same order, one per line. Leave the correct choice's line blank.",
+        widget=forms.Textarea(attrs={"rows": 4}),
+    )
     explanation = forms.CharField(max_length=2000, required=False, widget=forms.Textarea(attrs={"rows": 2}))
 
     def __init__(self, *args, user, **kwargs):
@@ -49,6 +54,17 @@ class PracticeQuizForm(forms.Form):
         correct_index = cleaned.get("correct_index")
         question_format = cleaned.get("question_format") or "multiple_choice"
         cleaned["question_format"] = question_format
+        distractor_text = cleaned.get("distractor_explanations", "")
+        if distractor_text.strip():
+            distractors = [line.strip() for line in distractor_text.splitlines()]
+            if question_format != "multiple_choice":
+                self.add_error("distractor_explanations", "Per-choice distractor explanations are for multiple-choice questions.")
+            elif choices is None or len(distractors) != len(choices):
+                self.add_error("distractor_explanations", "Enter one explanation line for every choice; leave the correct choice blank.")
+            else:
+                cleaned["distractor_explanations"] = distractors
+        else:
+            cleaned["distractor_explanations"] = []
         if (question_format == "fill_in_blank" and cleaned.get("prompt") is not None
                 and PracticeQuestion.FILL_IN_BLANK_MARKER not in cleaned["prompt"]):
             self.add_error("prompt", "Include ____ where the learner should fill in the missing answer.")

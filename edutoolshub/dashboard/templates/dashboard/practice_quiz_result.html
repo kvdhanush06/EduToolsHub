@@ -7,6 +7,7 @@
     {% for result in results %}<article class="border rounded p-3 mb-3"><h2 class="h5">{{ result.question.prompt }}</h2>
         <p>Your answer: {{ result.selected }}{% if result.is_correct %} · Correct{% endif %}</p>
         {% if not result.is_correct %}<p>Correct answer: {{ result.correct }}</p>{% endif %}
+        {% if result.distractor_explanation %}<p>Why this choice is incorrect: {{ result.distractor_explanation }}</p>{% endif %}
         {% if result.question.explanation %}<p>{{ result.question.explanation }}</p>{% endif %}
     </article>{% endfor %}
     {% include 'dashboard/_quiz_attempt_history.html' %}

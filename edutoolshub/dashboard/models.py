@@ -751,6 +751,7 @@ class PracticeQuestion(models.Model):
     choices = models.JSONField()
     correct_index = models.PositiveSmallIntegerField()
     correct_indices = models.JSONField(blank=True, default=None, null=True)
+    distractor_explanations = models.JSONField(blank=True, default=list)
     explanation = models.TextField(max_length=2000, blank=True, default="")
 
     def clean(self):
@@ -765,6 +766,13 @@ class PracticeQuestion(models.Model):
             raise ValidationError({"choices": "Answer choices must be non-empty text."})
         if len({choice.strip().casefold() for choice in self.choices}) != len(self.choices):
             raise ValidationError({"choices": "Answer choices must be distinct."})
+        distractors = self.distractor_explanations
+        if (not isinstance(distractors, list)
+                or any(not isinstance(item, str) or len(item) > 2000 for item in distractors)
+                or (distractors and len(distractors) != len(self.choices))):
+            raise ValidationError({"distractor_explanations": "Enter one explanation per choice, up to 2,000 characters each."})
+        if self.question_type != "multiple_choice" and any(distractors):
+            raise ValidationError({"distractor_explanations": "Per-choice distractor explanations are currently for multiple-choice questions."})
         if self.correct_index >= len(self.choices):
             raise ValidationError({"correct_index": "Correct answer must point to a listed choice."})
         if text_answer and self.correct_index != 0:
