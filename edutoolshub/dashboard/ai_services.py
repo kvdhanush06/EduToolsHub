@@ -121,3 +121,20 @@ def generate_tutor_answer(question):
         },
         {"role": "user", "content": question},
     ])
+
+
+def ai_provider_is_configured():
+    """Return whether the adapter can be used without contacting the provider."""
+    provider_name = getattr(settings, "AI_PROVIDER", "openai_compatible")
+    if provider_name != "openai_compatible":
+        return False
+    provider = OpenAICompatibleChatProvider(
+        getattr(settings, "AI_API_BASE_URL", ""),
+        getattr(settings, "AI_API_KEY", ""),
+        getattr(settings, "AI_MODEL", ""),
+    )
+    try:
+        provider._endpoint()
+    except AIProviderUnavailable:
+        return False
+    return True

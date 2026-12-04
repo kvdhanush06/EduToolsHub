@@ -31,12 +31,12 @@ from django.utils import timezone
 from django.views import generic
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .forms import (CalendarEventRescheduleForm, CalendarImportForm, ConversationLengthForm, ConversationMassForm, DashboardCustomizationForm, FlashcardForm, FlashcardRescheduleForm, HomeworkAttachmentForm, NoteAttachmentForm, NoteFolderForm, PracticeQuizForm,
+from .forms import (AIQuestionForm, CalendarEventRescheduleForm, CalendarImportForm, ConversationLengthForm, ConversationMassForm, DashboardCustomizationForm, FlashcardForm, FlashcardRescheduleForm, HomeworkAttachmentForm, NoteAttachmentForm, NoteFolderForm, PracticeQuizForm,
                     AccountDeletionForm, CalendarEventForm, ConversionForm, DashboardForm, HomeWorkForm,
                     HomeworkStepForm, NotesForm, StudyGoalForm, StudySessionForm,
                     OnboardingForm, ToDoForm, TodoDependencyForm, TodoSubtaskForm,
                     UserPreferencesForm, UserRegistrationForm)
-from .models import CalendarEvent, DataImportConfirmation, Flashcard, FlashcardReview, HomeWork, HomeworkAttachment, HomeworkStep, NoteAttachment, NoteFolder, NoteLink, Notes, NoteRevision, Notification, PracticeQuestion, PracticeQuiz, QuizAttempt, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
+from .models import AIStudyJob, CalendarEvent, DataImportConfirmation, Flashcard, FlashcardReview, HomeWork, HomeworkAttachment, HomeworkStep, NoteAttachment, NoteFolder, NoteLink, Notes, NoteRevision, Notification, PracticeQuestion, PracticeQuiz, QuizAttempt, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
 from .markdown_service import render_markdown
 from .calendar_recurrence import event_occurrences, reschedule_event_series
 from .flashcard_code import fenced_code_content
@@ -53,6 +53,8 @@ from .spaced_repetition import (
 from .task_dependencies import create_task_dependency
 from .task_suggestions import next_task_for, task_suggestion_reason
 from .study_planner import build_study_plan
+from .ai_rate_limits import consume_ai_request
+from .ai_services import ai_provider_is_configured
 from .templatetags.resource_tags import external_url
 
 
@@ -104,6 +106,7 @@ DATA_ARCHIVE_MODELS = [
     ("quiz_attempts", QuizAttempt),
     ("note_revisions", NoteRevision),
     ("note_links", NoteLink),
+    ("ai_tutor_jobs", AIStudyJob),
 ]
 
 
@@ -130,6 +133,7 @@ def _export_model_records(user):
         ("quiz_attempts", QuizAttempt, {"user": user, "quiz__user": user}),
         ("note_revisions", NoteRevision, {"note__user": user}),
         ("note_links", NoteLink, {"user": user, "source__user": user, "target__user": user}),
+        ("ai_tutor_jobs", AIStudyJob, {"user": user}),
     ]
     records = {}
     for key, model, filters in model_queries:
@@ -1887,6 +1891,43 @@ def dashboard_customization(request):
 
 @login_required
 @require_http_methods(["GET", "POST"])
+def ai_tutor(request):
+    provider_ready = ai_provider_is_configured()
+    form = AIQuestionForm(request.POST or None)
+    error = ""
+    status_code = 200
+    if request.method == "POST":
+        if not form.is_valid():
+            pass
+        elif not provider_ready:
+            error = "The AI tutor is not available yet. Please try again later."
+            status_code = 503
+        elif not consume_ai_request(request.user.pk, request.META.get("REMOTE_ADDR", "")):
+            error = "The AI tutor is busy. Please wait before submitting another question."
+            status_code = 429
+        else:
+            job = AIStudyJob.objects.create(
+                user=request.user, question=form.cleaned_data["question"].strip(),
+            )
+            messages.info(request, "Your question is queued. Refresh its page after the worker processes it.")
+            return redirect("ai-tutor-job", pk=job.pk)
+    return render(request, "dashboard/ai_tutor.html", {
+        "form": form,
+        "jobs": AIStudyJob.objects.filter(user=request.user).order_by("-created_at", "-pk")[:10],
+        "provider_ready": provider_ready,
+        "error": error,
+    }, status=status_code)
+
+
+@login_required
+@require_GET
+def ai_tutor_job(request, pk):
+    job = get_object_or_404(AIStudyJob, user=request.user, pk=pk)
+    return render(request, "dashboard/ai_tutor_job.html", {"job": job})
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
 def account_delete(request):
     if request.method == "POST":
         form = AccountDeletionForm(request.POST)
@@ -2143,6 +2184,15 @@ def data_export(request):
             }
             for item in Notification.objects.filter(user=user).order_by("pk")
         ],
+        "ai_tutor_jobs": [
+            {
+                "question": item.question,
+                "answer": item.answer,
+                "status": item.status,
+                "created_at": item.created_at.isoformat(),
+            }
+            for item in AIStudyJob.objects.filter(user=user).order_by("created_at", "pk")
+        ],
     }
     response = HttpResponse(
         json.dumps(payload, ensure_ascii=False, indent=2),
@@ -2260,7 +2310,12 @@ def _read_account_archive(upload):
 
         model_by_key = dict(DATA_ARCHIVE_MODELS)
         records = payload.get("records")
-        if not isinstance(records, dict) or set(records) != set(model_by_key):
+        if not isinstance(records, dict):
+            raise ValueError("The export is missing required account records.")
+        missing_record_keys = set(model_by_key) - set(records)
+        if missing_record_keys <= {"ai_tutor_jobs"}:
+            records.setdefault("ai_tutor_jobs", [])
+        if set(records) != set(model_by_key):
             raise ValueError("The export is missing required account records.")
         record_ids = {}
         total_records = 0
@@ -2499,6 +2554,9 @@ def _restore_account_records(user, records):
                 else:
                     values[field.attname] = field.to_python(raw_value)
             instance = model(**values)
+            if model is AIStudyJob and values.get("status") in {"pending", "processing"}:
+                instance.status = "failed"
+                instance.failure_code = "archived_request"
             instance.full_clean()
             instance.save(force_insert=True)
             model_maps[model][row["id"]] = instance

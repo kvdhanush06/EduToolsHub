@@ -276,6 +276,14 @@ class DashboardCustomizationForm(forms.Form):
             raise forms.ValidationError("Keep at least one dashboard section visible.")
         return selected
 
+
+class AIQuestionForm(forms.Form):
+    question = forms.CharField(
+        max_length=2000,
+        widget=forms.Textarea(attrs={"rows": 4, "maxlength": 2000, "class": "form-control"}),
+        help_text="Do not include private or sensitive information.",
+    )
+
     def clean_flashcard_learning_steps(self):
         return self._clean_flashcard_steps("flashcard_learning_steps", "1m, 10m")
 

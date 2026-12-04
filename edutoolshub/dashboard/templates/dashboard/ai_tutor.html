@@ -1,0 +1,28 @@
+{% extends 'dashboard/base.html' %}
+{% block title %}AI study tutor - EduToolsHub{% endblock title %}
+{% block content %}
+<main class="container py-4">
+  <h1 class="h2">AI study tutor</h1>
+  <p class="text-muted">Ask a study question. Answers are generated and may be inaccurate; verify important facts with trusted course materials.</p>
+  <p class="small">Your question is sent to the AI provider configured by the operator. Do not include private or sensitive information. Questions and answers are scheduled for deletion after 30 days when the deployment's purge job runs. They are included in your account export.</p>
+  {% if error %}<div class="alert alert-warning" role="alert">{{ error }}</div>{% endif %}
+  {% if not provider_ready %}<div class="alert alert-info" role="status">The AI tutor has not been configured for this deployment.</div>{% endif %}
+  <form method="post" class="card card-body mb-4">
+    {% csrf_token %}
+    <label class="form-label" for="id_question">Your question</label>
+    {{ form.question }}
+    {% if form.question.errors %}<div class="text-danger" role="alert">{{ form.question.errors }}</div>{% endif %}
+    <div class="form-text">{{ form.question.help_text }}</div>
+    <button class="btn btn-primary align-self-start mt-3" type="submit"{% if not provider_ready %} disabled{% endif %}>Queue question</button>
+  </form>
+  <section aria-labelledby="ai-history-title">
+    <h2 class="h4" id="ai-history-title">Recent tutor questions</h2>
+    {% if jobs %}<ul class="list-group">
+      {% for job in jobs %}<li class="list-group-item d-flex flex-wrap justify-content-between gap-2">
+        <a href="{% url 'ai-tutor-job' job.pk %}">{{ job.question|truncatechars:100 }}</a>
+        <span>{{ job.get_status_display }}</span>
+      </li>{% endfor %}
+    </ul>{% else %}<p class="text-muted">Your questions will appear here after you submit one.</p>{% endif %}
+  </section>
+</main>
+{% endblock content %}

@@ -1,0 +1,27 @@
+{% extends 'dashboard/base.html' %}
+{% block title %}Tutor question - EduToolsHub{% endblock title %}
+{% block content %}
+<main class="container py-4">
+  <p><a href="{% url 'ai-tutor' %}">Back to AI study tutor</a></p>
+  <h1 class="h2">Tutor question</h1>
+  <section class="card card-body mb-3" aria-labelledby="question-title">
+    <h2 class="h5" id="question-title">Your question</h2>
+    <p class="mb-0">{{ job.question|linebreaksbr }}</p>
+  </section>
+  <p><strong>Status:</strong> {{ job.get_status_display }}</p>
+  {% if job.status == "complete" %}
+    <section class="card card-body" aria-labelledby="generated-answer-title">
+      <h2 class="h5" id="generated-answer-title">AI-generated answer</h2>
+      <p class="small text-muted">This response is generated and may be inaccurate. Check important details against trusted course materials.</p>
+      <div>{{ job.answer|linebreaksbr }}</div>
+    </section>
+  {% elif job.status == "failed" %}
+    <div class="alert alert-warning" role="status">
+      {% if job.failure_code == "worker_interrupted" %}The worker stopped before completing this question. Submit it again to retry.{% elif job.failure_code == "archived_request" %}This request was archived before it ran. Submit it again if you still need an answer.{% else %}The AI provider could not complete this question. Please try again later.{% endif %}
+    </div>
+  {% else %}
+    <p class="text-muted">This question is queued for background processing. Refresh this page to check for an update.</p>
+    <a class="btn btn-outline-primary" href="{% url 'ai-tutor-job' job.pk %}">Refresh status</a>
+  {% endif %}
+</main>
+{% endblock content %}

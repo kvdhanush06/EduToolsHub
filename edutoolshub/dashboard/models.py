@@ -511,6 +511,53 @@ class UserPreferences(models.Model):
                 raise ValidationError({field: str(exc)}) from exc
 
 
+class AIRequestBucket(models.Model):
+    WINDOW_CHOICES = [("minute", "Minute"), ("day", "Day")]
+
+    scope_hash = models.CharField(max_length=64)
+    window = models.CharField(max_length=8, choices=WINDOW_CHOICES)
+    window_start = models.DateTimeField()
+    request_count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=["scope_hash", "window", "window_start"],
+            name="dashboard_ai_bucket_unique",
+        )]
+        indexes = [models.Index(
+            fields=["window", "window_start"], name="dashboard_ai_bucket_exp_idx",
+        )]
+
+
+class AIStudyJob(models.Model):
+    STATUS_CHOICES = [
+        ("pending", "Pending"),
+        ("processing", "Processing"),
+        ("complete", "Complete"),
+        ("failed", "Failed"),
+    ]
+    FAILURE_CHOICES = [
+        ("", "None"),
+        ("provider_unavailable", "Provider unavailable"),
+        ("worker_interrupted", "Worker interrupted"),
+        ("archived_request", "Archived request requires resubmission"),
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="ai_study_jobs")
+    question = models.CharField(max_length=2000)
+    answer = models.TextField(blank=True, default="")
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="pending")
+    failure_code = models.CharField(max_length=32, choices=FAILURE_CHOICES, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["status", "created_at"], name="dashboard_ai_job_queue_idx"),
+            models.Index(fields=["user", "created_at"], name="dashboard_ai_job_user_idx"),
+        ]
+
+
 class DataImportConfirmation(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="data_import_confirmations")
     nonce = models.UUIDField(default=uuid4, unique=True, editable=False)

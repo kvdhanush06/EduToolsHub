@@ -15,6 +15,10 @@ AI_PROVIDER = os.environ.get("AI_PROVIDER", "openai_compatible").strip().lower()
 AI_API_BASE_URL = os.environ.get("AI_API_BASE_URL", "").strip()
 AI_API_KEY = os.environ.get("AI_API_KEY", "").strip()
 AI_MODEL = os.environ.get("AI_MODEL", "").strip()
+AI_USER_REQUESTS_PER_MINUTE = int(os.environ.get("AI_USER_REQUESTS_PER_MINUTE", "3"))
+AI_USER_REQUESTS_PER_DAY = int(os.environ.get("AI_USER_REQUESTS_PER_DAY", "20"))
+AI_IP_REQUESTS_PER_MINUTE = int(os.environ.get("AI_IP_REQUESTS_PER_MINUTE", "10"))
+AI_IP_REQUESTS_PER_DAY = int(os.environ.get("AI_IP_REQUESTS_PER_DAY", "100"))
 
 SECRET_KEY = os.environ.get("SECRET_KEY")
 if not SECRET_KEY:
