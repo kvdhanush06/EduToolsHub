@@ -1825,7 +1825,8 @@ def data_export(request):
         ],
         "quizzes": [
             {"title": quiz.title, "source_note": quiz.source_note.title if quiz.source_note_id else None,
-             "questions": [{"prompt": question.prompt, "choices": question.choices,
+             "questions": [{"prompt": question.prompt, "question_type": question.question_type,
+                            "choices": question.choices,
                             "correct_index": question.correct_index, "explanation": question.explanation}
                            for question in quiz.questions.all()],
              "attempts": [{"score": attempt.score, "question_count": attempt.question_count,
@@ -2144,6 +2145,9 @@ def _read_account_archive(upload):
             if model is Flashcard and "buried_until" in expected_fields:
                 legacy_optional_fields.add("buried_until")
                 legacy_defaults["buried_until"] = None
+            if model is PracticeQuestion and "question_type" in expected_fields:
+                legacy_optional_fields.add("question_type")
+                legacy_defaults["question_type"] = "multiple_choice"
             if model is UserPreferences:
                 for field_name, default_value in (
                     ("daily_review_target", 100),
@@ -2731,6 +2735,7 @@ def practice_quizzes(request):
                 )
                 PracticeQuestion.objects.create(
                     quiz=quiz, prompt=form.cleaned_data["prompt"],
+                    question_type=form.cleaned_data["question_format"],
                     choices=form.cleaned_data["choices"],
                     correct_index=form.cleaned_data["correct_index"] - 1,
                     explanation=form.cleaned_data["explanation"],
@@ -2754,11 +2759,18 @@ def practice_quiz(request, pk):
         answers, score = {}, 0
         for question in questions:
             value = request.POST.get(f"question_{question.pk}", "")
-            if not value.isdecimal() or int(value) not in range(len(question.choices)):
-                return HttpResponseBadRequest("Answer each question with a listed choice.")
-            answer = int(value)
-            answers[str(question.pk)] = answer
-            score += answer == question.correct_index
+            if question.question_type == "short_answer":
+                if not value.strip() or len(value) > 2000:
+                    return HttpResponseBadRequest("Enter a short answer of up to 2,000 characters.")
+                answers[str(question.pk)] = value
+                normalized = value.strip().casefold()
+                score += normalized in {choice.strip().casefold() for choice in question.choices}
+            else:
+                if not value.isdecimal() or int(value) not in range(len(question.choices)):
+                    return HttpResponseBadRequest("Answer each question with a listed choice.")
+                answer = int(value)
+                answers[str(question.pk)] = answer
+                score += answer == question.correct_index
         with transaction.atomic():
             QuizAttempt.objects.get_or_create(
                 quiz=quiz, user=request.user, submission_key=submission_key,
@@ -2767,11 +2779,21 @@ def practice_quiz(request, pk):
         attempt = QuizAttempt.objects.get(quiz=quiz, user=request.user, submission_key=submission_key)
         return render(request, "dashboard/practice_quiz_result.html", {
             "quiz": quiz, "attempt": attempt,
+            "has_short_answer": any(question.question_type == "short_answer" for question in questions),
             "results": [{
                 "question": question,
-                "selected": question.choices[attempt.answers[str(question.pk)]],
-                "correct": question.choices[question.correct_index],
-                "is_correct": attempt.answers[str(question.pk)] == question.correct_index,
+                "selected": (
+                    attempt.answers[str(question.pk)]
+                    if question.question_type == "short_answer"
+                    else question.choices[attempt.answers[str(question.pk)]]
+                ),
+                "correct": question.choices[0 if question.question_type == "short_answer" else question.correct_index],
+                "is_correct": (
+                    attempt.answers[str(question.pk)].strip().casefold()
+                    in {choice.strip().casefold() for choice in question.choices}
+                    if question.question_type == "short_answer"
+                    else attempt.answers[str(question.pk)] == question.correct_index
+                ),
             } for question in questions],
         })
     return render(request, "dashboard/practice_quiz.html", {
