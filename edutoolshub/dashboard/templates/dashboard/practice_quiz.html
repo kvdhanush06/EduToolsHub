@@ -6,6 +6,8 @@
     <form method="post">{% csrf_token %}<input type="hidden" name="submission_key" value="{{ submission_key }}">
     {% for question in questions %}<fieldset class="border rounded p-3 mb-3"><legend class="h5">{{ forloop.counter }}. {{ question.prompt }}</legend>
         {% if question.question_type == 'short_answer' or question.question_type == 'fill_in_blank' %}<label class="form-label" for="answer-{{ question.pk }}">{% if question.question_type == 'fill_in_blank' %}Fill in the blank{% else %}Your answer{% endif %}</label><input class="form-control" type="text" id="answer-{{ question.pk }}" name="question_{{ question.pk }}" maxlength="2000" required autocomplete="off">
+        {% elif question.question_type == 'multiple_select' %}<p class="small text-muted">Select all that apply.</p>
+        {% for choice in question.choices %}<div class="form-check"><input class="form-check-input" type="checkbox" name="question_{{ question.pk }}" id="answer-{{ question.pk }}-{{ forloop.counter0 }}" value="{{ forloop.counter0 }}"><label class="form-check-label" for="answer-{{ question.pk }}-{{ forloop.counter0 }}">{{ choice }}</label></div>{% endfor %}
         {% else %}
         {% for choice in question.choices %}<div class="form-check"><input class="form-check-input" type="radio" name="question_{{ question.pk }}" id="answer-{{ question.pk }}-{{ forloop.counter0 }}" value="{{ forloop.counter0 }}" required><label class="form-check-label" for="answer-{{ question.pk }}-{{ forloop.counter0 }}">{{ choice }}</label></div>{% endfor %}
         {% endif %}

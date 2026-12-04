@@ -1826,8 +1826,8 @@ def data_export(request):
         "quizzes": [
             {"title": quiz.title, "source_note": quiz.source_note.title if quiz.source_note_id else None,
              "questions": [{"prompt": question.prompt, "question_type": question.question_type,
-                            "choices": question.choices,
-                            "correct_index": question.correct_index, "explanation": question.explanation}
+                            "choices": question.choices, "correct_index": question.correct_index,
+                            "correct_indices": question.correct_indices, "explanation": question.explanation}
                            for question in quiz.questions.all()],
              "attempts": [{"score": attempt.score, "question_count": attempt.question_count,
                            "submitted_at": attempt.submitted_at.isoformat()}
@@ -2148,6 +2148,9 @@ def _read_account_archive(upload):
             if model is PracticeQuestion and "question_type" in expected_fields:
                 legacy_optional_fields.add("question_type")
                 legacy_defaults["question_type"] = "multiple_choice"
+            if model is PracticeQuestion and "correct_indices" in expected_fields:
+                legacy_optional_fields.add("correct_indices")
+                legacy_defaults["correct_indices"] = None
             if model is UserPreferences:
                 for field_name, default_value in (
                     ("daily_review_target", 100),
@@ -2738,6 +2741,7 @@ def practice_quizzes(request):
                     question_type=form.cleaned_data["question_format"],
                     choices=form.cleaned_data["choices"],
                     correct_index=form.cleaned_data["correct_index"] - 1,
+                    correct_indices=form.cleaned_data["correct_indices"],
                     explanation=form.cleaned_data["explanation"],
                 )
             return redirect("practice-quiz", pk=quiz.pk)
@@ -2758,7 +2762,18 @@ def practice_quiz(request, pk):
             return HttpResponseBadRequest("Invalid attempt submission key.")
         answers, score = {}, 0
         for question in questions:
-            value = request.POST.get(f"question_{question.pk}", "")
+            field_name = f"question_{question.pk}"
+            if question.question_type == "multiple_select":
+                values = request.POST.getlist(field_name)
+                if (not values or any(not value.isdecimal() for value in values)
+                        or len(values) != len(set(values))
+                        or any(int(value) not in range(len(question.choices)) for value in values)):
+                    return HttpResponseBadRequest("Select one or more listed answers.")
+                answer = sorted(int(value) for value in values)
+                answers[str(question.pk)] = answer
+                score += answer == sorted(question.correct_indices)
+                continue
+            value = request.POST.get(field_name, "")
             if question.question_type in {"short_answer", "fill_in_blank"}:
                 if not value.strip() or len(value) > 2000:
                     return HttpResponseBadRequest("Enter a text answer of up to 2,000 characters.")
@@ -2783,13 +2798,21 @@ def practice_quiz(request, pk):
             "results": [{
                 "question": question,
                 "selected": (
-                    attempt.answers[str(question.pk)]
+                    ", ".join(question.choices[index] for index in attempt.answers[str(question.pk)])
+                    if question.question_type == "multiple_select"
+                    else attempt.answers[str(question.pk)]
                     if question.question_type in {"short_answer", "fill_in_blank"}
                     else question.choices[attempt.answers[str(question.pk)]]
                 ),
-                "correct": question.choices[0 if question.question_type in {"short_answer", "fill_in_blank"} else question.correct_index],
+                "correct": (
+                    ", ".join(question.choices[index] for index in question.correct_indices)
+                    if question.question_type == "multiple_select"
+                    else question.choices[0 if question.question_type in {"short_answer", "fill_in_blank"} else question.correct_index]
+                ),
                 "is_correct": (
-                    attempt.answers[str(question.pk)].strip().casefold()
+                    sorted(attempt.answers[str(question.pk)]) == sorted(question.correct_indices)
+                    if question.question_type == "multiple_select"
+                    else attempt.answers[str(question.pk)].strip().casefold()
                     in {choice.strip().casefold() for choice in question.choices}
                     if question.question_type in {"short_answer", "fill_in_blank"}
                     else attempt.answers[str(question.pk)] == question.correct_index

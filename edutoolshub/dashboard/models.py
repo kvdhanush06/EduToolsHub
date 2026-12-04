@@ -699,6 +699,7 @@ class PracticeQuestion(models.Model):
     FILL_IN_BLANK_MARKER = "____"
     QUESTION_TYPE_CHOICES = [
         ("multiple_choice", "Multiple choice"),
+        ("multiple_select", "Multiple select"),
         ("true_false", "True or false"),
         ("short_answer", "Short answer"),
         ("fill_in_blank", "Fill in the blank"),
@@ -708,6 +709,7 @@ class PracticeQuestion(models.Model):
     question_type = models.CharField(max_length=20, choices=QUESTION_TYPE_CHOICES, default="multiple_choice")
     choices = models.JSONField()
     correct_index = models.PositiveSmallIntegerField()
+    correct_indices = models.JSONField(blank=True, default=None, null=True)
     explanation = models.TextField(max_length=2000, blank=True, default="")
 
     def clean(self):
@@ -726,6 +728,15 @@ class PracticeQuestion(models.Model):
             raise ValidationError({"correct_index": "Correct answer must point to a listed choice."})
         if text_answer and self.correct_index != 0:
             raise ValidationError({"correct_index": "Text-answer questions use the first accepted answer as the displayed answer."})
+        if self.question_type == "multiple_select":
+            if (not isinstance(self.correct_indices, list) or not self.correct_indices
+                    or any(type(index) is not int or index < 0 or index >= len(self.choices) for index in self.correct_indices)
+                    or len(set(self.correct_indices)) != len(self.correct_indices)):
+                raise ValidationError({"correct_indices": "Select one or more distinct correct choices."})
+            if self.correct_index != min(self.correct_indices):
+                raise ValidationError({"correct_index": "The legacy correct index must match the first correct choice."})
+        elif self.correct_indices is not None:
+            raise ValidationError({"correct_indices": "Correct choice lists are only used for multiple-select questions."})
 
     def save(self, *args, **kwargs):
         self.full_clean()

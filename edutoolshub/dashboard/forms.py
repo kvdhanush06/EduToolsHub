@@ -13,6 +13,7 @@ class PracticeQuizForm(forms.Form):
     question_format = forms.ChoiceField(
         choices=[
             ("multiple_choice", "Multiple choice"),
+            ("multiple_select", "Multiple select"),
             ("true_false", "True or false"),
             ("short_answer", "Short answer"),
             ("fill_in_blank", "Fill in the blank"),
@@ -22,8 +23,9 @@ class PracticeQuizForm(forms.Form):
     title = forms.CharField(max_length=160)
     source_note = forms.ModelChoiceField(queryset=Notes.objects.none(), required=False)
     prompt = forms.CharField(max_length=1000, help_text="For fill-in-the-blank, include ____ where the missing answer belongs.", widget=forms.Textarea(attrs={"rows": 2}))
-    choices = forms.CharField(max_length=1000, required=False, label="Choices or accepted answers", help_text="Multiple choice: enter 2–6 choices, one per line. Short answer or fill-in-the-blank: enter 1–6 accepted answers, one per line. True or false: leave blank.", widget=forms.Textarea(attrs={"rows": 4}))
-    correct_index = forms.IntegerField(min_value=1, required=False, help_text="For multiple choice, number the correct choice from 1. Other formats choose the answer automatically.")
+    choices = forms.CharField(max_length=1000, required=False, label="Choices or accepted answers", help_text="Multiple choice or multiple select: enter 2–6 choices, one per line. Short answer or fill-in-the-blank: enter 1–6 accepted answers, one per line. True or false: leave blank.", widget=forms.Textarea(attrs={"rows": 4}))
+    correct_index = forms.IntegerField(min_value=1, required=False, help_text="For multiple choice, number the correct choice from 1. Multiple select uses the separate list field.")
+    correct_indices = forms.CharField(max_length=30, required=False, label="Correct choice numbers (multiple select)", help_text="Enter the 1-based position of each correct choice, separated by commas (for example, 1, 3).")
     explanation = forms.CharField(max_length=2000, required=False, widget=forms.Textarea(attrs={"rows": 2}))
 
     def __init__(self, *args, user, **kwargs):
@@ -37,7 +39,7 @@ class PracticeQuizForm(forms.Form):
         choices = [line.strip() for line in self.cleaned_data["choices"].splitlines() if line.strip()]
         minimum = 1 if question_format in {"short_answer", "fill_in_blank"} else 2
         if not minimum <= len(choices) <= 6 or len({item.casefold() for item in choices}) != len(choices):
-            raise forms.ValidationError("Enter 1–6 distinct accepted answers for text-answer formats, or 2–6 distinct choices for multiple choice.")
+            raise forms.ValidationError("Enter 1–6 distinct accepted answers for text-answer formats, or 2–6 distinct choices for selection formats.")
         return choices
 
     def clean(self):
@@ -49,11 +51,26 @@ class PracticeQuizForm(forms.Form):
         if (question_format == "fill_in_blank" and cleaned.get("prompt") is not None
                 and PracticeQuestion.FILL_IN_BLANK_MARKER not in cleaned["prompt"]):
             self.add_error("prompt", "Include ____ where the learner should fill in the missing answer.")
-        if question_format in {"short_answer", "fill_in_blank", "true_false"}:
+        if question_format == "multiple_select":
+            parts = cleaned.get("correct_indices", "").replace(",", " ").split()
+            if not parts or any(not part.isdecimal() for part in parts):
+                self.add_error("correct_indices", "List one or more correct choice numbers, such as 1, 3.")
+            else:
+                indices = [int(part) - 1 for part in parts]
+                if (len(indices) != len(set(indices)) or choices is None
+                        or any(index not in range(len(choices)) for index in indices)):
+                    self.add_error("correct_indices", "Use distinct choice numbers within the listed choices.")
+                else:
+                    cleaned["correct_indices"] = indices
+                    cleaned["correct_index"] = min(indices) + 1
+        elif question_format in {"short_answer", "fill_in_blank", "true_false"}:
             cleaned["correct_index"] = 1
-        elif choices is not None and correct_index is None:
+            cleaned["correct_indices"] = None
+        else:
+            cleaned["correct_indices"] = None
+        if question_format == "multiple_choice" and choices is not None and correct_index is None:
             self.add_error("correct_index", "Choose the number of the correct answer.")
-        elif choices is not None and correct_index is not None and correct_index > len(choices):
+        elif question_format == "multiple_choice" and choices is not None and correct_index is not None and correct_index > len(choices):
             self.add_error("correct_index", "Choose a number that matches an answer choice.")
         return cleaned
 
