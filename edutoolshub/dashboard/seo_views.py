@@ -11,7 +11,6 @@ ElementTree.register_namespace("", SITEMAP_NAMESPACE)
 
 PRIVATE_PATHS = (
     "/admin/",
-    "/login/",
     "/logout/",
     "/profile/",
     "/notes/",

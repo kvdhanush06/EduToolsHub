@@ -12,6 +12,7 @@
   <meta http-equiv="X-UA-Compatible" content="ie=edge" />
   <meta name="author" content="Venkata Dhanush Kakarlamudi" />
   <meta name="description" content="EduToolsHub — educational productivity, study management, learning resource discovery, and workflow automation in one Django web application." />
+  {% block robots %}{% endblock robots %}
   {% if request.path == '/' %}
   <link rel="canonical" href="https://edutoolshub.allkvd.dev/" />
   {% endif %}
