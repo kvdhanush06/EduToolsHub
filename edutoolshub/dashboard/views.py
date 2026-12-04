@@ -473,6 +473,23 @@ def download_note_attachment(request, pk):
 
 
 @login_required
+def preview_note_image(request, pk):
+    """Serve an owned, validated note image inline for flashcard recall."""
+    attachment = get_object_or_404(
+        NoteAttachment.objects.select_related("note"),
+        pk=pk, note__user=request.user,
+        content_type__in={"image/png", "image/jpeg", "image/webp"},
+    )
+    response = FileResponse(
+        attachment.file.open("rb"), content_type=attachment.content_type,
+    )
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+@login_required
 @require_POST
 def delete_note_attachment(request, pk):
     attachment = get_object_or_404(
@@ -2603,12 +2620,12 @@ def _flashcard_review_context(user, form, reschedule_form=None, reschedule_card_
     queue_limit = 50
     reviewed_due_cards = list(
         categorized_due.filter(latest_review_rating__isnull=False)
-        .select_related("source_note").prefetch_related("reviews")[:min(reviews_remaining_today, queue_limit)]
+        .select_related("source_note").prefetch_related("reviews", "source_note__attachments")[:min(reviews_remaining_today, queue_limit)]
     )
     new_queue_limit = min(new_cards_remaining_today, max(0, queue_limit - len(reviewed_due_cards)))
     new_due_cards = list(
         categorized_due.filter(latest_review_rating__isnull=True)
-        .select_related("source_note").prefetch_related("reviews")[:new_queue_limit]
+        .select_related("source_note").prefetch_related("reviews", "source_note__attachments")[:new_queue_limit]
     )
     due_card_list = reviewed_due_cards + new_due_cards
     queue_state_counts = {"new": 0, "learning": 0, "relearning": 0, "overdue": 0, "due": 0}
@@ -2617,6 +2634,10 @@ def _flashcard_review_context(user, form, reschedule_form=None, reschedule_card_
         card.cloze_prompt = cloze_prompt(card.question) if card.has_cloze else card.question
         card.question_code = fenced_code_content(card.question)
         card.answer_code = fenced_code_content(card.answer)
+        card.image_attachments = [
+            attachment for attachment in card.source_note.attachments.all()
+            if attachment.content_type in {"image/png", "image/jpeg", "image/webp"}
+        ] if card.source_note_id else []
         if card.latest_review_rating is None:
             card.queue_state = "new"
         elif card.local_due_date < local_today:

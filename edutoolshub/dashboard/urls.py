@@ -12,6 +12,7 @@ urlpatterns = [
     path("notes/preview/", views.notes_preview, name="notes-preview"),
     path("notes/<int:pk>/attachments/", views.upload_note_attachment, name="upload-note-attachment"),
     path("notes/attachments/<int:pk>/download/", views.download_note_attachment, name="download-note-attachment"),
+    path("notes/attachments/<int:pk>/preview/", views.preview_note_image, name="preview-note-image"),
     path("notes/attachments/<int:pk>/delete/", views.delete_note_attachment, name="delete-note-attachment"),
     path("notes/folders/", views.create_note_folder, name="create-note-folder"),
     path("notes/<int:pk>/revisions/<int:revision_pk>/restore/", views.restore_note_revision, name="restore-note-revision"),
