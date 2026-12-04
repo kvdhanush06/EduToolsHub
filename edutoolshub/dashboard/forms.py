@@ -283,6 +283,19 @@ class AIQuestionForm(forms.Form):
         widget=forms.Textarea(attrs={"rows": 4, "maxlength": 2000, "class": "form-control"}),
         help_text="Do not include private or sensitive information.",
     )
+    context_note = forms.ModelChoiceField(
+        queryset=Notes.objects.none(), required=False,
+        empty_label="General question (no note context)",
+        label="Optional context note",
+        help_text="Only the selected note is sent with your question. Archived notes are not available.",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["context_note"].queryset = Notes.objects.filter(
+            user=user, is_archived=False,
+        ).order_by("title", "pk")
 
     def clean_flashcard_learning_steps(self):
         return self._clean_flashcard_steps("flashcard_learning_steps", "1m, 10m")

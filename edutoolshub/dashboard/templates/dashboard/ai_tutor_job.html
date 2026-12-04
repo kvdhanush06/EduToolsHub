@@ -14,6 +14,20 @@
       <h2 class="h5" id="generated-answer-title">AI-generated answer</h2>
       <p class="small text-muted">This response is generated and may be inaccurate. Check important details against trusted course materials.</p>
       <div>{{ job.answer|linebreaksbr }}</div>
+      {% if job.context_title %}
+        <section class="mt-3" aria-labelledby="context-note-title">
+          <h3 class="h6" id="context-note-title">Context note used</h3>
+          {% if context_note_available %}
+            <p class="mb-0"><a href="{% url 'notes-detail' job.context_note_id %}">{{ job.context_title }}</a></p>
+          {% else %}
+            <p class="mb-0">{{ job.context_title }} <span class="text-muted">(source note is no longer available)</span></p>
+          {% endif %}
+          <details class="mt-2">
+            <summary>View the note text sent with this question</summary>
+            <div class="mt-2">{{ job.context_text|linebreaksbr }}</div>
+          </details>
+        </section>
+      {% endif %}
     </section>
   {% elif job.status == "failed" %}
     <div class="alert alert-warning" role="status">

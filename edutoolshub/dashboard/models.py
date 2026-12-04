@@ -545,6 +545,11 @@ class AIStudyJob(models.Model):
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="ai_study_jobs")
     question = models.CharField(max_length=2000)
+    context_note = models.ForeignKey(
+        Notes, null=True, blank=True, on_delete=models.SET_NULL, related_name="ai_tutor_jobs",
+    )
+    context_title = models.CharField(max_length=200, blank=True, default="")
+    context_text = models.CharField(max_length=12000, blank=True, default="")
     answer = models.TextField(blank=True, default="")
     status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="pending")
     failure_code = models.CharField(max_length=32, choices=FAILURE_CHOICES, blank=True, default="")

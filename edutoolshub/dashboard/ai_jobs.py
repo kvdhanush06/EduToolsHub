@@ -51,7 +51,14 @@ def process_ai_tutor_jobs(limit=10):
             break
         job = AIStudyJob.objects.get(pk=job_id)
         try:
-            answer = generate_tutor_answer(job.question)
+            if job.context_title:
+                answer = generate_tutor_answer(
+                    job.question,
+                    context_title=job.context_title,
+                    context_text=job.context_text,
+                )
+            else:
+                answer = generate_tutor_answer(job.question)
         except AIProviderUnavailable:
             AIStudyJob.objects.filter(pk=job_id, status="processing").update(
                 status="failed", failure_code="provider_unavailable", updated_at=timezone.now(),

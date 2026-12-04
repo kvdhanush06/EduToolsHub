@@ -4,7 +4,7 @@
 <main class="container py-4">
   <h1 class="h2">AI study tutor</h1>
   <p class="text-muted">Ask a study question. Answers are generated and may be inaccurate; verify important facts with trusted course materials.</p>
-  <p class="small">Your question is sent to the AI provider configured by the operator. Do not include private or sensitive information. Questions and answers are scheduled for deletion after 30 days when the deployment's purge job runs. They are included in your account export.</p>
+  <p class="small">Your question and any note you select are sent to the AI provider configured by the operator. Do not include private or sensitive information. Questions, selected note snapshots, and answers are scheduled for deletion after 30 days when the deployment's purge job runs. They are included in your account export.</p>
   {% if error %}<div class="alert alert-warning" role="alert">{{ error }}</div>{% endif %}
   {% if not provider_ready %}<div class="alert alert-info" role="status">The AI tutor has not been configured for this deployment.</div>{% endif %}
   <form method="post" class="card card-body mb-4">
@@ -13,6 +13,10 @@
     {{ form.question }}
     {% if form.question.errors %}<div class="text-danger" role="alert">{{ form.question.errors }}</div>{% endif %}
     <div class="form-text">{{ form.question.help_text }}</div>
+    <label class="form-label mt-3" for="id_context_note">{{ form.context_note.label }}</label>
+    {{ form.context_note }}
+    {% if form.context_note.errors %}<div class="text-danger" role="alert">{{ form.context_note.errors }}</div>{% endif %}
+    <div class="form-text">{{ form.context_note.help_text }}</div>
     <button class="btn btn-primary align-self-start mt-3" type="submit"{% if not provider_ready %} disabled{% endif %}>Queue question</button>
   </form>
   <section aria-labelledby="ai-history-title">

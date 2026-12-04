@@ -1893,7 +1893,7 @@ def dashboard_customization(request):
 @require_http_methods(["GET", "POST"])
 def ai_tutor(request):
     provider_ready = ai_provider_is_configured()
-    form = AIQuestionForm(request.POST or None)
+    form = AIQuestionForm(request.POST or None, user=request.user)
     error = ""
     status_code = 200
     if request.method == "POST":
@@ -1908,6 +1908,11 @@ def ai_tutor(request):
         else:
             job = AIStudyJob.objects.create(
                 user=request.user, question=form.cleaned_data["question"].strip(),
+                context_note=form.cleaned_data["context_note"],
+                context_title=(form.cleaned_data["context_note"].title[:200]
+                               if form.cleaned_data["context_note"] else ""),
+                context_text=(form.cleaned_data["context_note"].description[:12000]
+                              if form.cleaned_data["context_note"] else ""),
             )
             messages.info(request, "Your question is queued. Refresh its page after the worker processes it.")
             return redirect("ai-tutor-job", pk=job.pk)
@@ -1923,7 +1928,10 @@ def ai_tutor(request):
 @require_GET
 def ai_tutor_job(request, pk):
     job = get_object_or_404(AIStudyJob, user=request.user, pk=pk)
-    return render(request, "dashboard/ai_tutor_job.html", {"job": job})
+    return render(request, "dashboard/ai_tutor_job.html", {
+        "job": job,
+        "context_note_available": bool(job.context_note_id and job.context_note.user_id == request.user.pk),
+    })
 
 
 @login_required
@@ -2187,6 +2195,8 @@ def data_export(request):
         "ai_tutor_jobs": [
             {
                 "question": item.question,
+                "context_note_title": item.context_title,
+                "context_note_text": item.context_text,
                 "answer": item.answer,
                 "status": item.status,
                 "created_at": item.created_at.isoformat(),
@@ -2498,6 +2508,7 @@ def _delete_account_records(user):
         (StudyGoal, {"user": user}),
         (Notification, {"user": user}),
         (UserPreferences, {"user": user}),
+        (AIStudyJob, {"user": user}),
         (HomeWork, {"user": user}),
         (Todo, {"user": user}),
         (Notes, {"user": user}),
@@ -2519,6 +2530,7 @@ def _has_cross_owner_account_references(user):
             or CalendarEvent.objects.filter(planned_task__user=user).exclude(user=user).exists()
             or CalendarEvent.objects.filter(planned_homework__user=user).exclude(user=user).exists()
             or PracticeQuiz.objects.filter(source_note__user=user).exclude(user=user).exists()
+            or AIStudyJob.objects.filter(context_note__user=user).exclude(user=user).exists()
             or QuizAttempt.objects.filter(quiz__user=user).exclude(user=user).exists()):
         return True
     if (NoteLink.objects.filter(Q(source__user=user) | Q(target__user=user)).exclude(user=user).exists()
