@@ -30,6 +30,16 @@ Notes - EduToolsHub
         <a class="btn btn-sm {% if archived %}btn-primary{% else %}btn-outline-primary{% endif %}" href="{% url 'notes' %}?archived=1">Archived notes</a>
         <a class="btn btn-sm {% if favorites_only %}btn-primary{% else %}btn-outline-primary{% endif %}" href="{% url 'notes' %}?favorites=1{% if archived %}&archived=1{% endif %}">Favorites</a>
     </div>
+    {% if recently_accessed_notes and not archived %}
+    <section class="mb-4" aria-labelledby="recent-notes-title">
+        <h2 class="h5" id="recent-notes-title">Recently viewed</h2>
+        <ul class="list-inline mb-0">
+            {% for recent_note in recently_accessed_notes %}
+            <li class="list-inline-item"><a href="{% url 'notes-detail' recent_note.pk %}">{{ recent_note.title }}</a></li>
+            {% endfor %}
+        </ul>
+    </section>
+    {% endif %}
     <div class="row g-4">
         {% for note in notes %}
         <div class="col-12 col-sm-6 col-md-4 col-lg-3 d-flex">

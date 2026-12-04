@@ -339,6 +339,51 @@ def offline_page(request):
     return render(request, "dashboard/offline.html")
 
 
+RECENT_NOTE_USER_SESSION_KEY = "recent_note_user_id"
+RECENT_NOTE_IDS_SESSION_KEY = "recent_note_ids"
+RECENT_NOTE_TRACK_LIMIT = 8
+RECENT_NOTE_DISPLAY_LIMIT = 5
+
+
+def _record_recent_note_access(request, note):
+    if request.session.get(RECENT_NOTE_USER_SESSION_KEY) != request.user.pk:
+        recent_ids = []
+    else:
+        recent_ids = request.session.get(RECENT_NOTE_IDS_SESSION_KEY, [])
+        if not isinstance(recent_ids, list):
+            recent_ids = []
+    recent_ids = [
+        note.pk,
+        *(note_id for note_id in recent_ids
+          if type(note_id) is int and note_id > 0 and note_id != note.pk),
+    ][:RECENT_NOTE_TRACK_LIMIT]
+    request.session[RECENT_NOTE_USER_SESSION_KEY] = request.user.pk
+    request.session[RECENT_NOTE_IDS_SESSION_KEY] = recent_ids
+
+
+def _recently_accessed_notes(request):
+    if request.session.get(RECENT_NOTE_USER_SESSION_KEY) != request.user.pk:
+        request.session[RECENT_NOTE_USER_SESSION_KEY] = request.user.pk
+        request.session[RECENT_NOTE_IDS_SESSION_KEY] = []
+        return []
+    recent_ids = request.session.get(RECENT_NOTE_IDS_SESSION_KEY, [])
+    if not isinstance(recent_ids, list):
+        request.session[RECENT_NOTE_IDS_SESSION_KEY] = []
+        return []
+    safe_ids = []
+    seen_ids = set()
+    for note_id in recent_ids:
+        if type(note_id) is int and note_id > 0 and note_id not in seen_ids:
+            safe_ids.append(note_id)
+            seen_ids.add(note_id)
+    notes_by_id = Notes.objects.filter(
+        user=request.user, is_archived=False, pk__in=safe_ids,
+    ).in_bulk()
+    return [notes_by_id[note_id] for note_id in safe_ids if note_id in notes_by_id][
+        :RECENT_NOTE_DISPLAY_LIMIT
+    ]
+
+
 @login_required
 def notes(request):
     if request.method == "POST":
@@ -387,6 +432,7 @@ def notes(request):
         "favorites_only": favorites_only,
         "folders": NoteFolder.objects.filter(user=request.user),
         "folder_id": folder_id,
+        "recently_accessed_notes": _recently_accessed_notes(request) if not archived else [],
     }
     return render(request, "dashboard/notes.html", context)
 
@@ -601,6 +647,7 @@ class NotesDetailView(generic.DetailView):
         return Notes.objects.filter(user=self.request.user)
 
     def get_context_data(self, **kwargs):
+        _record_recent_note_access(self.request, self.object)
         context = super().get_context_data(**kwargs)
         context["rendered_content"] = render_markdown(self.object.description)
         context["revision_history"] = self.object.revisions.all()[:20]
