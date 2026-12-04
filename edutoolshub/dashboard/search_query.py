@@ -1,6 +1,7 @@
 """Bounded token search helpers for user-owned workspace lists."""
 
 import re
+from difflib import SequenceMatcher
 
 from django.db.models import Q
 
@@ -38,3 +39,38 @@ def filter_all_tokens(queryset, query, field_lookups):
             fields_match |= Q(**{f"{lookup}__icontains": token})
         queryset = queryset.filter(fields_match)
     return queryset
+
+
+def fuzzy_search(queryset, query, field_lookups, ordering, limit=10, candidate_limit=500):
+    """Return bounded typo-tolerant matches from an already scoped queryset."""
+    tokens = query_tokens(query)
+    if not tokens or any(len(token) < 4 for token in tokens):
+        return []
+
+    candidates = list(queryset.order_by(*ordering).values("pk", *field_lookups)[:candidate_limit])
+    scored = []
+    for row in candidates:
+        words = set()
+        for field in field_lookups:
+            value = row.get(field)
+            if isinstance(value, (list, tuple)):
+                value = " ".join(str(part) for part in value)
+            words.update(
+                word for word in TOKEN_PATTERN.split(str(value or "").casefold()[:2000])
+                if len(word) >= 4
+            )
+        token_scores = []
+        for token in tokens:
+            best = max((SequenceMatcher(None, token, word).ratio() for word in words), default=0)
+            if best < 0.78:
+                break
+            token_scores.append(best)
+        if len(token_scores) == len(tokens):
+            scored.append((sum(token_scores) / len(tokens), row["pk"]))
+
+    scored.sort(key=lambda result: (-result[0], result[1]))
+    selected = scored[:limit]
+    if not selected:
+        return []
+    by_pk = {item.pk: item for item in queryset.filter(pk__in=[pk for _, pk in selected])}
+    return [by_pk[pk] for _, pk in selected if pk in by_pk]

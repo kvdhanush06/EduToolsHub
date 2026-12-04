@@ -41,7 +41,7 @@ from .calendar_recurrence import event_occurrences, reschedule_event_series
 from .flashcard_code import fenced_code_content
 from .flashcard_cloze import cloze_prompt, has_cloze_markup
 from .ics_import import MAX_ICS_BYTES, parse_ics_events
-from .search_query import filter_all_tokens
+from .search_query import filter_all_tokens, fuzzy_search
 from .services import (convert_length, convert_mass, lookup_dictionary,
                        lookup_wikipedia, search_all_resources, search_books,
                        search_youtube)
@@ -3357,28 +3357,24 @@ def global_search(request):
         recent_searches.insert(0, query)
         request.session["recent_global_search_user_id"] = request.user.pk
         request.session["recent_global_searches"] = recent_searches[:8]
-        results = {
-            "tasks": list(filter_all_tokens(
-                Todo.objects.filter(user=request.user, is_archived=False), query,
-                ("title", "description", "category", "tags"),
-            ).order_by("is_finished", "due", "pk")[:10]),
-            "homework": list(filter_all_tokens(
-                HomeWork.objects.filter(user=request.user), query,
-                ("title", "description", "subject", "course", "notes"),
-            ).order_by("is_finished", "due", "pk")[:10]),
-            "notes": list(filter_all_tokens(
-                Notes.objects.filter(user=request.user, is_archived=False), query,
-                ("title", "description", "category", "tags"),
-            ).order_by("-is_pinned", "-updated_at", "-pk")[:10]),
-            "resources": list(filter_all_tokens(
-                SavedResource.objects.filter(user=request.user), query,
-                ("title", "description", "collection", "provider", "url"),
-            ).order_by("-created_at", "-pk")[:10]),
-            "events": list(filter_all_tokens(
-                CalendarEvent.objects.filter(user=request.user), query,
-                ("title", "description", "category"),
-            ).order_by("starts_at", "pk")[:10]),
+        search_categories = {
+            "tasks": (Todo.objects.filter(user=request.user, is_archived=False),
+                      ("title", "description", "category", "tags"), ("is_finished", "due", "pk")),
+            "homework": (HomeWork.objects.filter(user=request.user),
+                         ("title", "description", "subject", "course", "notes"), ("is_finished", "due", "pk")),
+            "notes": (Notes.objects.filter(user=request.user, is_archived=False),
+                      ("title", "description", "category", "tags"), ("-is_pinned", "-updated_at", "-pk")),
+            "resources": (SavedResource.objects.filter(user=request.user),
+                          ("title", "description", "collection", "provider", "url"), ("-created_at", "-pk")),
+            "events": (CalendarEvent.objects.filter(user=request.user),
+                       ("title", "description", "category"), ("starts_at", "pk")),
         }
+        results = {}
+        for category, (owned_queryset, fields, ordering) in search_categories.items():
+            exact_matches = list(filter_all_tokens(owned_queryset, query, fields).order_by(*ordering)[:10])
+            results[category] = exact_matches or fuzzy_search(
+                owned_queryset, query, fields, ordering,
+            )
     return render(request, "dashboard/global_search.html", {
         "query": query, "results": results, "search_error": error,
     })
