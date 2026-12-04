@@ -530,6 +530,46 @@ class NotesDetailView(generic.DetailView):
         context["attachment_form"] = NoteAttachmentForm()
         links = NoteLink.objects.filter(user=self.request.user, source=self.object).select_related("target")
         context["related_notes"] = links
+        current_tags = {tag.strip().casefold(): tag.strip() for tag in self.object.tags.split(",") if tag.strip()}
+        current_category = self.object.category.strip().casefold()
+        suggestions = []
+        if current_tags or current_category:
+            match_query = Q()
+            if current_category:
+                match_query |= Q(category__iexact=self.object.category.strip())
+            for tag in current_tags.values():
+                match_query |= (
+                    Q(tags__iexact=tag)
+                    | Q(tags__istartswith=f"{tag},")
+                    | Q(tags__icontains=f", {tag},")
+                    | Q(tags__iendswith=f", {tag}")
+                )
+            candidates = Notes.objects.filter(
+                user=self.request.user, is_archived=False,
+            ).exclude(pk=self.object.pk).exclude(
+                pk__in=links.values_list("target_id", flat=True)
+            ).filter(match_query).only("pk", "title", "category", "tags")
+            for candidate in candidates:
+                candidate_tags = {tag.strip().casefold(): tag.strip() for tag in candidate.tags.split(",") if tag.strip()}
+                shared_tags = [current_tags[key] for key in current_tags.keys() & candidate_tags.keys()]
+                same_category = bool(current_category and candidate.category.strip().casefold() == current_category)
+                if shared_tags or same_category:
+                    reason_parts = []
+                    if shared_tags:
+                        reason_parts.append(
+                            f"Shared tag{'s' if len(shared_tags) > 1 else ''}: {', '.join(sorted(shared_tags, key=str.casefold))}"
+                        )
+                    if same_category:
+                        reason_parts.append(f"Same category: {self.object.category.strip()}")
+                    suggestions.append({
+                        "note": candidate,
+                        "reason": "; ".join(reason_parts),
+                        "rank": (len(shared_tags), int(same_category)),
+                    })
+            suggestions.sort(key=lambda item: (
+                -item["rank"][0], -item["rank"][1], item["note"].title.casefold(), item["note"].pk,
+            ))
+        context["suggested_related_notes"] = suggestions[:5]
         context["available_notes"] = Notes.objects.filter(
             user=self.request.user, is_archived=False
         ).exclude(pk=self.object.pk).exclude(
