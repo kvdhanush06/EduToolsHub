@@ -55,6 +55,10 @@ MAX_ACCOUNT_ARCHIVE_BYTES = 100 * 1024 * 1024
 MAX_ACCOUNT_ARCHIVE_MEMBERS = 1000
 MAX_ACCOUNT_ARCHIVE_RECORDS = 50000
 
+
+def custom_404(request, exception):
+    return render(request, "404.html", status=404)
+
 DATA_ARCHIVE_MODELS = [
     ("note_folders", NoteFolder),
     ("notes", Notes),

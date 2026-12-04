@@ -1,0 +1,14 @@
+{% extends 'dashboard/base.html' %}
+
+{% block title %}Page not found | EduToolsHub{% endblock title %}
+
+{% block content %}
+<main class="container py-5" aria-labelledby="not-found-title">
+  <section class="content-section p-4 p-md-5 text-center">
+    <p class="text-muted mb-2">404</p>
+    <h1 id="not-found-title">Page not found</h1>
+    <p class="text-muted">That address may be incorrect or the page may have moved.</p>
+    <a class="btn btn-primary" href="{% url 'home' %}">Return to EduToolsHub</a>
+  </section>
+</main>
+{% endblock content %}
