@@ -4,6 +4,7 @@ import hashlib
 from datetime import date, datetime, time, timedelta, timezone as datetime_timezone
 from decimal import Decimal
 import json
+import logging
 import tempfile
 import uuid
 import zipfile
@@ -16,7 +17,7 @@ from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.core import signing
-from django.db import DatabaseError, IntegrityError, transaction
+from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.db.models import Count, F, Max, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Lower, TruncDate, TruncWeek
 from django.core.paginator import Paginator
@@ -59,6 +60,24 @@ LIST_PAGE_SIZE = 20
 MAX_ACCOUNT_ARCHIVE_BYTES = 100 * 1024 * 1024
 MAX_ACCOUNT_ARCHIVE_MEMBERS = 1000
 MAX_ACCOUNT_ARCHIVE_RECORDS = 50000
+logger = logging.getLogger(__name__)
+
+
+@require_GET
+def health(request):
+    """Expose only application/database readiness, without environment details."""
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+            cursor.fetchone()
+    except DatabaseError:
+        logger.warning("Health check database probe failed")
+        response = JsonResponse({"status": "unavailable"}, status=503)
+    else:
+        response = JsonResponse({"status": "ok"})
+    response["Cache-Control"] = "no-store"
+    response["X-Robots-Tag"] = "noindex, nofollow"
+    return response
 
 
 def custom_404(request, exception):
