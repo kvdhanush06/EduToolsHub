@@ -24,9 +24,9 @@
     {% for card in due_cards %}
         <article class="card mb-3"><div class="card-body">
             <p class="small text-muted">{{ card.subject }}{% if card.source_note %} · From note: {{ card.source_note.title }}{% endif %}</p>
-            <h2 class="h5">{{ card.cloze_prompt|linebreaksbr }}</h2>
+            {% if card.question_code != None %}<pre class="card-code-block"><code>{{ card.question_code }}</code></pre>{% else %}<h2 class="h5">{{ card.cloze_prompt|linebreaksbr }}</h2>{% endif %}
             <p><span class="badge {% if card.queue_state == 'overdue' %}bg-danger{% elif card.queue_state == 'relearning' %}bg-warning text-dark{% elif card.queue_state == 'learning' %}bg-info text-dark{% elif card.queue_state == 'new' %}bg-secondary{% else %}bg-primary{% endif %}">{% if card.queue_state == 'overdue' %}Overdue{% elif card.queue_state == 'relearning' %}Relearning{% elif card.queue_state == 'learning' %}Learning{% elif card.queue_state == 'new' %}New{% else %}Due{% endif %}</span></p>
-            <details class="mb-3"><summary>{% if card.has_cloze %}Reveal cloze answer{% else %}Show answer{% endif %}</summary>{% if card.has_cloze %}<p class="mt-2">{{ card.question|linebreaksbr }}</p>{% endif %}<p class="mt-2">{{ card.answer|linebreaksbr }}</p></details>
+            <details class="mb-3"><summary>{% if card.has_cloze %}Reveal cloze answer{% else %}Show answer{% endif %}</summary>{% if card.has_cloze %}<p class="mt-2">{{ card.question|linebreaksbr }}</p>{% endif %}{% if card.answer_code != None %}<pre class="card-code-block mt-2"><code>{{ card.answer_code }}</code></pre>{% else %}<p class="mt-2">{{ card.answer|linebreaksbr }}</p>{% endif %}</details>
             <form method="post" action="{% url 'review-flashcard' card.pk %}" class="d-flex flex-wrap gap-2">{% csrf_token %}
                 <input type="hidden" name="submission_key" value="{% now 'YmdHis' %}{{ card.pk|stringformat:'018d' }}">
                 {% for rating, label in card.RATING_CHOICES %}<button class="btn btn-sm {% if rating == 'again' %}btn-outline-danger{% else %}btn-outline-primary{% endif %}" name="rating" value="{{ rating }}">{{ label }}</button>{% endfor %}
@@ -34,7 +34,7 @@
         </div></article>
     {% empty %}<p class="border rounded p-3">Your review queue is clear. Add a card below or come back when cards are due.</p>{% endfor %}
     </section>
-    <details class="mb-4"><summary>Add a flashcard</summary><p class="small text-muted">For a cloze card, wrap each hidden answer in the question as <code>&#123;&#123;c1::answer&#125;&#125;</code>. The answer is hidden during recall and shown when you reveal it.</p><form method="post" class="mt-3">{% csrf_token %}{{ form|crispy }}<button class="btn btn-primary" type="submit">Save flashcard</button></form></details>
+    <details class="mb-4"><summary>Add a flashcard</summary><p class="small text-muted">For a cloze card, wrap each hidden answer in the question as <code>&#123;&#123;c1::answer&#125;&#125;</code>. For a code card, put the entire question or answer in a fenced code block using three backticks. Cloze answers stay hidden during recall; code formatting preserves indentation.</p><form method="post" class="mt-3">{% csrf_token %}{{ form|crispy }}<button class="btn btn-primary" type="submit">Save flashcard</button></form></details>
     <h2 class="h4">Your cards</h2>
     {% for card in cards %}<div class="d-flex flex-wrap align-items-center gap-2 border-bottom py-2"><span class="flex-grow-1">{{ card.question|truncatechars:100 }} · Due {{ card.due_at }}{% if card.is_suspended %} · Suspended{% endif %}{% if card.buried_until and card.buried_until > now %} · Buried until <time datetime="{{ card.buried_until|date:'c' }}">{{ card.buried_until }}</time>{% endif %}</span>
         <details class="w-100 ms-3"><summary>Review history ({{ card.reviews.all|length }})</summary>

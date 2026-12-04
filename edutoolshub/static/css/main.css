@@ -134,3 +134,6 @@ footer a:hover{color:rgba(255,255,255,0.95)}
 /* Accessibility: focus states */
 a:focus,.btn:focus{outline:3px solid rgba(14,165,167,.15);outline-offset:3px}
 
+/* Keep fenced-code flashcards readable on narrow screens while preserving indentation. */
+.card-code-block{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
+
