@@ -124,11 +124,11 @@ ToDo - EduToolsHub
                         <button type="submit" class="btn btn-link p-0 text-decoration-none">
                         <span class="form-check">
                             {% if todo.is_finished %}
-                            <input class="form-check-input" type="checkbox" value="" checked>
+                            <input class="form-check-input" id="task-complete-{{ todo.pk }}" type="checkbox" value="" checked>
                             {% else %}
-                            <input class="form-check-input" type="checkbox" value="">
+                            <input class="form-check-input" id="task-complete-{{ todo.pk }}" type="checkbox" value="">
                             {% endif %}
-                            <label class="form-check-label text-dark" for="flexCheckDefault">
+                            <label class="form-check-label text-dark" for="task-complete-{{ todo.pk }}">
                                 Mark as Completed
                             </label>
                         </span>
