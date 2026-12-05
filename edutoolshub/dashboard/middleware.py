@@ -1,8 +1,37 @@
 from django.conf import settings
+from django.http import HttpResponse, HttpResponseBadRequest
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
 DEFAULT_PERMISSIONS_POLICY = "geolocation=(), microphone=(), camera=(), payment=(), usb=()"
+
+
+class RequestBodyLimitMiddleware:
+    """Reject oversized or malformed declared request bodies before parsing them."""
+
+    BODY_METHODS = {"POST", "PUT", "PATCH"}
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if request.method in self.BODY_METHODS:
+            declared_length = request.META.get("CONTENT_LENGTH")
+            if declared_length in (None, ""):
+                response = HttpResponse("Content-Length is required.", status=411, content_type="text/plain")
+                response["Cache-Control"] = "no-store"
+                return response
+            try:
+                content_length = int(declared_length)
+            except (TypeError, ValueError):
+                return HttpResponseBadRequest("Invalid request body length.")
+            if content_length < 0:
+                return HttpResponseBadRequest("Invalid request body length.")
+            if content_length > settings.MAX_REQUEST_BODY_BYTES:
+                response = HttpResponse("Request body too large.", status=413, content_type="text/plain")
+                response["Cache-Control"] = "no-store"
+                return response
+        return self.get_response(request)
 
 
 class PrivateResponseHeadersMiddleware:

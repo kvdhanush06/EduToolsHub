@@ -19,6 +19,10 @@ AI_USER_REQUESTS_PER_MINUTE = int(os.environ.get("AI_USER_REQUESTS_PER_MINUTE", 
 AI_USER_REQUESTS_PER_DAY = int(os.environ.get("AI_USER_REQUESTS_PER_DAY", "20"))
 AI_IP_REQUESTS_PER_MINUTE = int(os.environ.get("AI_IP_REQUESTS_PER_MINUTE", "10"))
 AI_IP_REQUESTS_PER_DAY = int(os.environ.get("AI_IP_REQUESTS_PER_DAY", "100"))
+MIN_REQUEST_BODY_BYTES = 101 * 1024 * 1024
+MAX_REQUEST_BODY_BYTES = int(os.environ.get("MAX_REQUEST_BODY_BYTES", str(MIN_REQUEST_BODY_BYTES)))
+if MAX_REQUEST_BODY_BYTES < MIN_REQUEST_BODY_BYTES:
+    raise RuntimeError("MAX_REQUEST_BODY_BYTES must allow 100 MiB archives and multipart overhead")
 
 SECRET_KEY = os.environ.get("SECRET_KEY")
 if not SECRET_KEY:
@@ -57,6 +61,7 @@ CRISPY_TEMPLATE_PACK = "bootstrap5"
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "dashboard.middleware.RequestBodyLimitMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
