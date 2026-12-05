@@ -1,0 +1,85 @@
+{% extends 'dashboard/base.html' %}
+{% block title %}How to study with flashcards and spaced repetition - EduToolsHub{% endblock title %}
+{% block meta_description %}A practical, research-grounded guide to writing flashcards, practising recall, spacing reviews, and understanding SM-2 and FSRS scheduling.{% endblock meta_description %}
+{% block canonical_metadata %}<link rel="canonical" href="https://edutoolshub.allkvd.dev/learn/spaced-repetition/" />{% endblock canonical_metadata %}
+{% block content %}
+<main class="container py-4" id="main-content">
+  <article class="row justify-content-center">
+    <div class="col-12 col-lg-9 col-xl-8">
+      <header class="mb-4">
+        <p class="text-uppercase small fw-semibold text-muted mb-2">Study skills · Flashcards</p>
+        <h1 class="display-6">Flashcards and spaced repetition: a practical study guide</h1>
+        <p class="lead">A flashcard works best when it makes you retrieve an answer before you see it. Spaced repetition gives you repeated chances to do that over time.</p>
+        <p class="small text-muted">Sources checked 5 December 2026. This guide explains study methods and EduToolsHub’s current controls; it is not a promise of grades or memory outcomes.</p>
+      </header>
+
+      <section class="mb-4" aria-labelledby="retrieval-title">
+        <h2 class="h3" id="retrieval-title">1. Retrieve before you reveal</h2>
+        <p>Read the question, pause, and try to produce the answer from memory. Then reveal the saved answer and compare it with what you recalled. This makes the review a practice attempt rather than another pass over familiar text.</p>
+        <p>Write one clear prompt for one useful idea. For example, “What does the cell membrane regulate?” gives you a specific target; “Cell biology” is a topic label, not a recall question. Include enough context to distinguish similar terms, and keep the answer short enough to check.</p>
+        <p>Do not keep studying a card you know is inaccurate. In EduToolsHub, create a corrected card and archive the inaccurate one. A scheduler can choose a review time, but it cannot make an unclear or incorrect answer useful.</p>
+      </section>
+
+      <section class="mb-4" aria-labelledby="spacing-title">
+        <h2 class="h3" id="spacing-title">2. Return to material after a gap</h2>
+        <p>Spacing means revisiting material across separate study occasions instead of doing all repetitions together. Research has found that the spacing that supports later recall depends in part on how long it is until the final test; there is no single interval that is best for every learner and deadline. <a href="https://doi.org/10.1111/j.1467-9280.2008.02209.x">Cepeda and colleagues’ spacing-effects study</a> examined different gaps and later test delays.</p>
+        <p>Repeated spaced retrieval can help long-term retention, while the evidence does not establish that an expanding interval pattern is always better than equal spacing. <a href="https://learninglab.psych.purdue.edu/downloads/2011/2011_Karpicke_Bauernschmidt_JEPLMC.pdf">Karpicke and Bauernschmidt’s study</a> compared those schedules while separating absolute spacing from the relative pattern.</p>
+      </section>
+
+      <section class="mb-4" aria-labelledby="session-title">
+        <h2 class="h3" id="session-title">3. Use a simple review loop</h2>
+        <ol>
+          <li><strong>Choose a small set.</strong> Make cards from notes or class material you have already checked.</li>
+          <li><strong>Try first.</strong> Answer aloud or write a few words before revealing the back.</li>
+          <li><strong>Check and correct.</strong> Compare your response with the saved answer. If the wording or source needs repair, create a corrected card and archive the inaccurate one.</li>
+          <li><strong>Rate honestly.</strong> In EduToolsHub, choose Again if you could not recall, Hard if recall took substantial effort, Good if you recalled it, or Easy if it came readily. These ratings guide scheduling; they are not marks or an assessment of ability.</li>
+          <li><strong>Stop when the queue is done.</strong> Return later when cards are due instead of repeatedly rereading the same set in one sitting.</li>
+        </ol>
+      </section>
+
+      <section class="mb-4" aria-labelledby="scheduler-title">
+        <h2 class="h3" id="scheduler-title">4. What the EduToolsHub scheduler does</h2>
+        <p>Every card has a due time. When you rate a review, EduToolsHub records the rating and calculates the next due time using the schedule saved on your account. SM-2 is the default. You can opt into FSRS in your preferences; its scheduler uses review history, the chosen rating, learning settings, and a desired-retention target to calculate an interval. The <a href="https://open-spaced-repetition.github.io/py-fsrs/">official Py-FSRS documentation</a> describes these as scheduler configuration inputs, not a guarantee that a particular card will be remembered.</p>
+        <p>In EduToolsHub, desired retention can be set from 0.70 to 0.97, learning and relearning steps are configurable, and a maximum interval can be set from 1 to 3,650 days. These are scheduling controls. The app does not measure your actual retention or predict your exam score.</p>
+        <p>When you first switch an account to FSRS, prior review ratings can be replayed to initialise its state. Existing SM-2 due dates are kept until the card is reviewed using FSRS. The application records scheduler versions with reviews so the history identifies which scheduler produced each review event.</p>
+      </section>
+
+      <section class="mb-4" aria-labelledby="card-types-title">
+        <h2 class="h3" id="card-types-title">5. Make cards that are easy to review</h2>
+        <ul>
+          <li>Ask for a definition, distinction, sequence, cause, or one step in a process.</li>
+          <li>For a cloze card, hide a small meaningful phrase rather than a whole paragraph.</li>
+          <li>Keep diagrams or screenshots connected to the note that explains them; EduToolsHub can display supported private note images while you review a linked card.</li>
+          <li>Use a source note when you want to revisit the surrounding explanation.</li>
+          <li>Archive cards you no longer need. If you temporarily do not want a card in the queue, the bury action hides it for 24 hours and can be undone.</li>
+        </ul>
+      </section>
+
+      <aside class="border rounded p-3 mb-4" aria-labelledby="limits-title">
+        <h2 class="h4" id="limits-title">A scheduler is a study aid, not a guarantee</h2>
+        <p class="mb-0">Due times are calculated suggestions based on the selected scheduler and saved review data. A due card does not prove that you remember it, and a future due date does not mean that you have mastered it. Use trusted course material to verify answers and follow your instructor’s guidance for exam preparation.</p>
+      </aside>
+
+      <section class="border-top pt-4" aria-labelledby="next-steps-title">
+        <h2 class="h3" id="next-steps-title">Continue in EduToolsHub</h2>
+        <p>Signed-in users can create cards, review due cards, adjust scheduler preferences, and inspect their review history.</p>
+        <p class="d-flex flex-wrap gap-2">
+          <a class="btn btn-primary" href="{% url 'flashcards' %}">Open flashcards</a>
+          <a class="btn btn-outline-primary" href="{% url 'preferences' %}">Scheduler preferences</a>
+          <a class="btn btn-outline-secondary" href="{% url 'register' %}">Create a free account</a>
+        </p>
+      </section>
+
+      <section class="border-top pt-4 mt-4" aria-labelledby="sources-title">
+        <h2 class="h4" id="sources-title">Research and implementation sources</h2>
+        <ul>
+          <li>Cepeda, N. J., Vul, E., Rohrer, D., Wixted, J. T., &amp; Pashler, H. (2008). <a href="https://doi.org/10.1111/j.1467-9280.2008.02209.x">Spacing Effects in Learning</a>. <cite>Psychological Science, 19</cite>(11).</li>
+          <li>Karpicke, J. D., &amp; Bauernschmidt, A. (2011). <a href="https://learninglab.psych.purdue.edu/downloads/2011/2011_Karpicke_Bauernschmidt_JEPLMC.pdf">Spaced Retrieval: Absolute Spacing Enhances Learning Regardless of Relative Spacing</a>. <cite>Journal of Experimental Psychology: Learning, Memory, and Cognition, 37</cite>(5), 1250–1257.</li>
+          <li><a href="https://open-spaced-repetition.github.io/py-fsrs/">Py-FSRS official documentation</a> for scheduler settings used by the optional FSRS implementation.</li>
+        </ul>
+        <p class="small text-muted mb-0">The research papers report specific study conditions. Their findings should not be read as a guarantee for every subject, learner, or study schedule.</p>
+      </section>
+    </div>
+  </article>
+</main>
+{% endblock content %}

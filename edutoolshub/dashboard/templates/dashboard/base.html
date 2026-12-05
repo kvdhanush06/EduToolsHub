@@ -11,11 +11,13 @@
   <link rel="manifest" href="{% url 'pwa-manifest' %}" />
   <meta http-equiv="X-UA-Compatible" content="ie=edge" />
   <meta name="author" content="Venkata Dhanush Kakarlamudi" />
-  <meta name="description" content="EduToolsHub — educational productivity, study management, learning resource discovery, and workflow automation in one Django web application." />
+  <meta name="description" content="{% block meta_description %}EduToolsHub — educational productivity, study management, learning resource discovery, and workflow automation in one Django web application.{% endblock meta_description %}" />
   {% block robots %}{% endblock robots %}
+  {% block canonical_metadata %}
   {% if request.path == '/' %}
   <link rel="canonical" href="https://edutoolshub.allkvd.dev/" />
   {% endif %}
+  {% endblock canonical_metadata %}
   <title>
     {% block title %}
     EduToolsHub — Educational Productivity & Workflow Platform

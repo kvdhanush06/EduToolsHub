@@ -35,11 +35,12 @@ PRIVATE_PATHS = (
 
 
 def sitemap(request):
-    """List only the public home page, excluding authenticated workspaces."""
+    """List canonical public pages, excluding authenticated workspaces."""
     urlset = ElementTree.Element(f"{{{SITEMAP_NAMESPACE}}}urlset")
-    url = ElementTree.SubElement(urlset, f"{{{SITEMAP_NAMESPACE}}}url")
-    location = ElementTree.SubElement(url, f"{{{SITEMAP_NAMESPACE}}}loc")
-    location.text = request.build_absolute_uri(reverse("home"))
+    for route_name in ("home", "spaced-repetition-guide"):
+        url = ElementTree.SubElement(urlset, f"{{{SITEMAP_NAMESPACE}}}url")
+        location = ElementTree.SubElement(url, f"{{{SITEMAP_NAMESPACE}}}loc")
+        location.text = request.build_absolute_uri(reverse(route_name))
     document = ElementTree.tostring(urlset, encoding="utf-8", xml_declaration=True)
     return HttpResponse(document, content_type="application/xml")
 

@@ -1,4 +1,5 @@
 from django.urls import path
+from django.views.generic import TemplateView
 
 from . import views
 from .seo_views import robots, sitemap
@@ -7,6 +8,11 @@ urlpatterns = [
     path("manifest.webmanifest", views.pwa_manifest, name="pwa-manifest"),
     path("service-worker.js", views.service_worker, name="service-worker"),
     path("offline/", views.offline_page, name="offline"),
+    path(
+        "learn/spaced-repetition/",
+        TemplateView.as_view(template_name="dashboard/spaced_repetition_guide.html"),
+        name="spaced-repetition-guide",
+    ),
     path("", views.home, name="home"),
     path("notes/", views.notes, name="notes"),
     path("notes/preview/", views.notes_preview, name="notes-preview"),
