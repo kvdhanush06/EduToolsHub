@@ -116,9 +116,21 @@ def generate_tutor_answer(question, *, context_title="", context_text="", respon
             "Give one worked example and explain each step. Clearly label any assumptions or "
             "invented example values."
         ),
+        "summarize_note": (
+            "Summarize only the selected note, preserving its meaning and separating its claims "
+            "from any explanation you add. Do not introduce unsupported facts."
+        ),
+        "key_concepts": (
+            "Extract the key concepts from only the selected note. Give a concise bullet list "
+            "with brief definitions grounded in the note; say when the note does not define a term."
+        ),
     }
     if not isinstance(response_style, str) or response_style not in style_instructions:
         raise ValueError("Choose a supported answer style.")
+    if response_style in {"summarize_note", "key_concepts"} and (
+        not context_title or not context_text.strip()
+    ):
+        raise ValueError("Select a note with text for this study-content transformation.")
     user_content = question
     if context_title:
         user_content = (

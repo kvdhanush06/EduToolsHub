@@ -534,6 +534,8 @@ class AIStudyJob(models.Model):
         ("clear", "Clear explanation"),
         ("step_by_step", "Step-by-step hints"),
         ("worked_example", "Worked example"),
+        ("summarize_note", "Summarize selected note"),
+        ("key_concepts", "Extract key concepts"),
     ]
     STATUS_CHOICES = [
         ("pending", "Pending"),

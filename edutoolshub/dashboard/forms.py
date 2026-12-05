@@ -294,6 +294,7 @@ class AIQuestionForm(forms.Form):
         choices=AIStudyJob.RESPONSE_STYLE_CHOICES,
         initial="clear", required=False,
         label="Answer style",
+        help_text="Summarize and key-concept styles require a selected note with text.",
         widget=forms.Select(attrs={"class": "form-select"}),
     )
 
@@ -305,6 +306,16 @@ class AIQuestionForm(forms.Form):
 
     def clean_response_style(self):
         return self.cleaned_data.get("response_style") or "clear"
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("response_style") in {"summarize_note", "key_concepts"}:
+            note = cleaned.get("context_note")
+            if note is None:
+                self.add_error("context_note", "Select a note for this transformation.")
+            elif not note.description.strip():
+                self.add_error("context_note", "The selected note has no text to transform.")
+        return cleaned
 
     def clean_flashcard_learning_steps(self):
         return self._clean_flashcard_steps("flashcard_learning_steps", "1m, 10m")

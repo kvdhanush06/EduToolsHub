@@ -19,6 +19,7 @@
     <div class="form-text">{{ form.context_note.help_text }}</div>
     <label class="form-label mt-3" for="id_response_style">{{ form.response_style.label }}</label>
     {{ form.response_style }}
+    <div class="form-text">{{ form.response_style.help_text }}</div>
     {% if form.response_style.errors %}<div class="text-danger" role="alert">{{ form.response_style.errors }}</div>{% endif %}
     <button class="btn btn-primary align-self-start mt-3" type="submit"{% if not provider_ready %} disabled{% endif %}>Queue question</button>
   </form>
