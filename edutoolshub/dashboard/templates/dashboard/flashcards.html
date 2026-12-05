@@ -4,6 +4,16 @@
 {% block content %}
 <main class="container py-4">
     <h1 class="h2">Flashcard review</h1>
+    {% if editing_card %}
+    <section class="card card-body mb-4" aria-labelledby="edit-generated-card-title">
+        <h2 class="h4" id="edit-generated-card-title">Edit AI-generated flashcard</h2>
+        <p class="small text-muted">Correct the question or answer as needed. Saving preserves this card’s schedule, AI-generated provenance, and review history.</p>
+        <form method="post" action="{% url 'generated-flashcard-edit' editing_card.pk %}">{% csrf_token %}{{ edit_form|crispy }}
+            <button class="btn btn-primary" type="submit">Save changes</button>
+            <a class="btn btn-outline-secondary" href="{% url 'flashcards' %}">Cancel</a>
+        </form>
+    </section>
+    {% endif %}
     <p class="text-muted">{{ due_count }} card{{ due_count|pluralize }} due. Choose a rating after recalling the answer.</p>
     <p class="small" aria-live="polite">
         Today: {{ reviews_completed_today }} of {{ daily_review_target }} reviews used; {{ new_cards_introduced_today }} of {{ daily_new_card_target }} new cards introduced.
@@ -38,6 +48,12 @@
     <details class="mb-4"><summary>Add a flashcard</summary><p class="small text-muted">For a cloze card, wrap each hidden answer in the question as <code>&#123;&#123;c1::answer&#125;&#125;</code>. For a code card, put the entire question or answer in a fenced code block using three backticks. Cloze answers stay hidden during recall; code formatting preserves indentation.</p><form method="post" class="mt-3">{% csrf_token %}{{ form|crispy }}<button class="btn btn-primary" type="submit">Save flashcard</button></form></details>
     <h2 class="h4">Your cards</h2>
     {% for card in cards %}<div class="d-flex flex-wrap align-items-center gap-2 border-bottom py-2"><span class="flex-grow-1">{{ card.question|truncatechars:100 }} · Due {{ card.due_at }}{% if card.generated_by_ai %} · AI-generated, user-approved{% endif %}{% if card.is_suspended %} · Suspended{% endif %}{% if card.buried_until and card.buried_until > now %} · Buried until <time datetime="{{ card.buried_until|date:'c' }}">{{ card.buried_until }}</time>{% endif %}</span>
+        {% if card.generated_by_ai %}<a class="btn btn-sm btn-outline-primary" href="{% url 'generated-flashcard-edit' card.pk %}" aria-label="Edit AI-generated card: {{ card.question|truncatechars:60 }}">Edit generated card</a>
+        <form method="post" action="{% url 'generated-flashcard-delete' card.pk %}" class="d-flex flex-wrap align-items-center gap-2">{% csrf_token %}
+            <input id="confirm-delete-generated-{{ card.pk }}" class="form-check-input" type="checkbox" name="confirm_delete" value="yes" required>
+            <label class="small" for="confirm-delete-generated-{{ card.pk }}">Permanently delete this AI-generated card and its review history</label>
+            <button class="btn btn-sm btn-outline-danger" type="submit">Delete generated card</button>
+        </form>{% endif %}
         <details class="w-100 ms-3"><summary>Review history ({{ card.reviews.all|length }})</summary>
             {% if card.reviews.all %}<ol class="mt-2 mb-0">
                 {% for review in card.reviews.all %}<li>{{ review.get_rating_display }} · <time datetime="{{ review.reviewed_at|date:'c' }}">{{ review.reviewed_at|date:"M j, Y H:i T" }}</time> · {{ review.scheduler_version }}</li>{% endfor %}
@@ -60,7 +76,13 @@
         <form method="post" action="{% url 'archive-flashcard' card.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" type="submit">Archive</button></form></div>
     {% empty %}<p class="text-muted">No cards yet. Add your first question and answer above.</p>{% endfor %}
     <h2 class="h4 mt-4">Archived cards</h2>
-    {% for card in archived_cards %}<div class="d-flex flex-wrap align-items-center gap-2 border-bottom py-2"><span class="flex-grow-1">{{ card.question|truncatechars:100 }} · Archived · Due {{ card.due_at }}</span>
+    {% for card in archived_cards %}<div class="d-flex flex-wrap align-items-center gap-2 border-bottom py-2"><span class="flex-grow-1">{{ card.question|truncatechars:100 }} · Archived · Due {{ card.due_at }}{% if card.generated_by_ai %} · AI-generated, user-approved{% endif %}</span>
+        {% if card.generated_by_ai %}<a class="btn btn-sm btn-outline-primary" href="{% url 'generated-flashcard-edit' card.pk %}" aria-label="Edit archived AI-generated card: {{ card.question|truncatechars:60 }}">Edit generated card</a>
+        <form method="post" action="{% url 'generated-flashcard-delete' card.pk %}" class="d-flex flex-wrap align-items-center gap-2">{% csrf_token %}
+            <input id="confirm-delete-generated-{{ card.pk }}" class="form-check-input" type="checkbox" name="confirm_delete" value="yes" required>
+            <label class="small" for="confirm-delete-generated-{{ card.pk }}">Permanently delete this AI-generated card and its review history</label>
+            <button class="btn btn-sm btn-outline-danger" type="submit">Delete generated card</button>
+        </form>{% endif %}
         <details><summary>Review history ({{ card.reviews.all|length }})</summary>
             {% if card.reviews.all %}<ol class="mt-2 mb-0">{% for review in card.reviews.all %}<li>{{ review.get_rating_display }} · <time datetime="{{ review.reviewed_at|date:'c' }}">{{ review.reviewed_at|date:"M j, Y H:i T" }}</time> · {{ review.scheduler_version }}</li>{% endfor %}</ol>{% else %}<p class="small text-muted">No reviews yet.</p>{% endif %}
         </details>

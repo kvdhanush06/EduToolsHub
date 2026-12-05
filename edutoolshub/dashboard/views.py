@@ -31,7 +31,7 @@ from django.utils import timezone
 from django.views import generic
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .forms import (AIFlashcardApprovalForm, AIQuestionForm, CalendarEventRescheduleForm, CalendarImportForm, ConversationLengthForm, ConversationMassForm, DashboardCustomizationForm, FlashcardForm, FlashcardRescheduleForm, HomeworkAttachmentForm, NoteAttachmentForm, NoteFolderForm, PracticeQuizForm,
+from .forms import (AIFlashcardApprovalForm, AIQuestionForm, CalendarEventRescheduleForm, CalendarImportForm, ConversationLengthForm, ConversationMassForm, DashboardCustomizationForm, FlashcardForm, FlashcardRescheduleForm, GeneratedFlashcardDeleteForm, HomeworkAttachmentForm, NoteAttachmentForm, NoteFolderForm, PracticeQuizForm,
                     AccountDeletionForm, CalendarEventForm, ConversionForm, DashboardForm, HomeWorkForm,
                     HomeworkStepForm, NotesForm, StudyGoalForm, StudySessionForm,
                     OnboardingForm, ToDoForm, TodoDependencyForm, TodoSubtaskForm,
@@ -2837,7 +2837,48 @@ def flashcards(request):
     return render(request, "dashboard/flashcards.html", _flashcard_review_context(request.user, form))
 
 
-def _flashcard_review_context(user, form, reschedule_form=None, reschedule_card_id=None):
+@login_required
+@require_http_methods(["GET", "POST"])
+def edit_generated_flashcard(request, pk):
+    card = get_object_or_404(
+        Flashcard, pk=pk, user=request.user, generated_by_ai=True,
+    )
+    edit_form = FlashcardForm(
+        request.POST or None, user=request.user, instance=card,
+    )
+    if request.method == "POST" and edit_form.is_valid():
+        # The model form only exposes question, answer, subject, and source_note.
+        # Scheduler state, review history, and generated provenance are retained.
+        edit_form.save()
+        messages.success(request, "AI-generated flashcard updated. Review history and schedule were preserved.")
+        return redirect("flashcards")
+    create_form = FlashcardForm(user=request.user)
+    return render(request, "dashboard/flashcards.html", _flashcard_review_context(
+        request.user, create_form, edit_form=edit_form, editing_card=card,
+    ))
+
+
+@login_required
+@require_POST
+def delete_generated_flashcard(request, pk):
+    with transaction.atomic():
+        card = get_object_or_404(
+            Flashcard.objects.select_for_update(),
+            pk=pk, user=request.user, generated_by_ai=True,
+        )
+        form = GeneratedFlashcardDeleteForm(request.POST)
+        if not form.is_valid():
+            messages.error(request, "Confirm permanent deletion to remove this card and its review history.")
+            return redirect("flashcards")
+        card.delete()
+    messages.success(request, "AI-generated flashcard and its review history were permanently deleted.")
+    return redirect("flashcards")
+
+
+def _flashcard_review_context(
+    user, form, reschedule_form=None, reschedule_card_id=None,
+    edit_form=None, editing_card=None,
+):
     """Build the owner's daily-budgeted queue and card management lists."""
     preferences = UserPreferences.objects.filter(user=user).first() or UserPreferences()
     zone = timezone.get_current_timezone()
@@ -2948,6 +2989,8 @@ def _flashcard_review_context(user, form, reschedule_form=None, reschedule_card_
         "reschedule_card_id": reschedule_card_id,
         "reschedule_form": reschedule_form,
         "reschedule_errors": reschedule_form.errors.get("due_at", []) if reschedule_form else [],
+        "edit_form": edit_form,
+        "editing_card": editing_card,
     }
 
 

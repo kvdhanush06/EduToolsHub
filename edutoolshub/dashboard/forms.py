@@ -132,6 +132,13 @@ class FlashcardRescheduleForm(forms.Form):
             raise forms.ValidationError(str(exc) or "Enter a valid local date and time.") from exc
 
 
+class GeneratedFlashcardDeleteForm(forms.Form):
+    confirm_delete = forms.BooleanField(
+        required=True,
+        label="Permanently delete this AI-generated card and its review history",
+    )
+
+
 class NotesForm(forms.ModelForm):
     class Meta:
         model = Notes
