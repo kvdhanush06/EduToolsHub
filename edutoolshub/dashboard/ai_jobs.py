@@ -7,7 +7,12 @@ from datetime import timedelta
 from django.db import DatabaseError, transaction
 from django.utils import timezone
 
-from .ai_services import AIProviderUnavailable, generate_tutor_answer, parse_flashcard_draft_output
+from .ai_services import (
+    AIProviderUnavailable,
+    generate_tutor_answer,
+    parse_flashcard_draft_output,
+    parse_note_cited_output,
+)
 from .models import AIStudyJob
 
 
@@ -68,6 +73,11 @@ def process_ai_tutor_jobs(limit=10):
                 answer = json.dumps(
                     {"cards": parse_flashcard_draft_output(answer)}, ensure_ascii=False,
                 )
+                citations = []
+            elif job.response_style in {"summarize_note", "key_concepts"}:
+                answer, citations = parse_note_cited_output(answer, job.context_text)
+            else:
+                citations = []
         except AIProviderUnavailable:
             AIStudyJob.objects.filter(pk=job_id, status="processing").update(
                 status="failed", failure_code="provider_unavailable", updated_at=timezone.now(),
@@ -79,7 +89,8 @@ def process_ai_tutor_jobs(limit=10):
             )
         else:
             AIStudyJob.objects.filter(pk=job_id, status="processing").update(
-                status="complete", answer=answer, failure_code="", updated_at=timezone.now(),
+                status="complete", answer=answer, answer_citations=citations,
+                failure_code="", updated_at=timezone.now(),
             )
         processed += 1
     return processed

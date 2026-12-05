@@ -560,6 +560,7 @@ class AIStudyJob(models.Model):
     context_text = models.CharField(max_length=12000, blank=True, default="")
     response_style = models.CharField(max_length=20, choices=RESPONSE_STYLE_CHOICES, default="clear")
     answer = models.TextField(blank=True, default="")
+    answer_citations = models.JSONField(default=list, blank=True)
     approved_draft_indices = models.JSONField(default=list, blank=True)
     status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="pending")
     failure_code = models.CharField(max_length=32, choices=FAILURE_CHOICES, blank=True, default="")

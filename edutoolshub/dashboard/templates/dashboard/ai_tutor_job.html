@@ -34,7 +34,21 @@
             </section>
           {% empty %}<p>No valid flashcard drafts were returned. You can try another request.</p>{% endfor %}
         {% else %}<p>No valid flashcard drafts were returned. Nothing was saved; submit a new request to try again.</p>{% endif %}
-      {% else %}<div>{{ job.answer|linebreaksbr }}</div>{% endif %}
+      {% else %}<div>{{ job.answer|linebreaksbr }}</div>
+        {% if job.answer_citations %}
+          <section class="mt-3" aria-labelledby="answer-citations-title">
+            <h3 class="h6" id="answer-citations-title">Note passages cited</h3>
+            <ol>
+              {% for citation in job.answer_citations %}
+                <li><span>{{ citation.location }}</span>: <q>{{ citation.quote }}</q>
+                  {% if context_note_available %}<a href="{% url 'notes-detail' job.context_note_id %}">Open source note</a>{% endif %}
+                </li>
+              {% endfor %}
+            </ol>
+            <p class="small text-muted">Each quotation was checked against the saved note snapshot. The location is derived from that snapshot; review the full note for context.</p>
+          </section>
+        {% endif %}
+      {% endif %}
       {% if job.context_title %}
         <section class="mt-3" aria-labelledby="context-note-title">
           <h3 class="h6" id="context-note-title">Context note used</h3>

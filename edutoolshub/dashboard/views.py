@@ -2305,6 +2305,7 @@ def data_export(request):
                 "context_note_text": item.context_text,
                 "response_style": item.response_style,
                 "answer": item.answer,
+                "answer_citations": item.answer_citations,
                 "approved_draft_indices": item.approved_draft_indices,
                 "status": item.status,
                 "created_at": item.created_at.isoformat(),
@@ -2506,6 +2507,7 @@ def _read_account_archive(upload):
                     ("context_title", ""),
                     ("context_text", ""),
                     ("response_style", "clear"),
+                    ("answer_citations", []),
                     ("approved_draft_indices", []),
                 ):
                     if field_name in expected_fields:

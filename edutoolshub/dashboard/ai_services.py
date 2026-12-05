@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 from collections.abc import Mapping
 from urllib.error import URLError
 from urllib.parse import urlsplit
@@ -17,6 +18,8 @@ MAX_RESPONSE_BYTES = 1_000_000
 MAX_OUTPUT_TOKENS = 600
 PROVIDER_TIMEOUT_SECONDS = 15
 MAX_DRAFT_FLASHCARDS = 5
+MAX_NOTE_CITATIONS = 5
+MAX_CITATION_QUOTE_CHARS = 500
 
 
 class _NoRedirectHandler(HTTPRedirectHandler):
@@ -55,6 +58,43 @@ def parse_flashcard_draft_output(output):
             raise ValueError("The provider returned invalid draft data.")
         validated.append({"question": question, "answer": answer, "subject": subject})
     return validated
+
+
+def parse_note_cited_output(output, context_text):
+    """Validate answer citations as unique verbatim excerpts from the saved note."""
+    try:
+        payload = json.loads(output)
+    except (TypeError, json.JSONDecodeError):
+        raise ValueError("The provider returned invalid cited-answer data.") from None
+    if (
+        not isinstance(payload, Mapping)
+        or set(payload) != {"answer", "citations"}
+        or not isinstance(payload["answer"], str)
+        or not isinstance(payload["citations"], list)
+        or not 1 <= len(payload["citations"]) <= MAX_NOTE_CITATIONS
+    ):
+        raise ValueError("The provider returned invalid cited-answer data.")
+    answer = payload["answer"].strip()
+    if not answer or len(answer) > 12_000:
+        raise ValueError("The provider returned invalid cited-answer data.")
+
+    validated_citations = []
+    for citation in payload["citations"]:
+        if not isinstance(citation, Mapping) or set(citation) != {"quote"}:
+            raise ValueError("The provider returned invalid cited-answer data.")
+        quote = citation["quote"]
+        if not isinstance(quote, str) or not quote.strip() or len(quote) > MAX_CITATION_QUOTE_CHARS:
+            raise ValueError("The provider returned invalid cited-answer data.")
+        offset = context_text.find(quote)
+        if offset < 0 or context_text.find(quote, offset + 1) >= 0:
+            raise ValueError("The provider returned invalid cited-answer data.")
+        paragraphs = [part for part in re.split(r"\n\s*\n", context_text) if part.strip()]
+        paragraph_numbers = [number for number, paragraph in enumerate(paragraphs, start=1) if quote in paragraph]
+        if len(paragraph_numbers) != 1:
+            raise ValueError("The provider returned invalid cited-answer data.")
+        location = f"Paragraph {paragraph_numbers[0]}"
+        validated_citations.append({"quote": quote, "location": location})
+    return answer, validated_citations
 
 
 class OpenAICompatibleChatProvider:
@@ -145,11 +185,16 @@ def generate_tutor_answer(question, *, context_title="", context_text="", respon
         ),
         "summarize_note": (
             "Summarize only the selected note, preserving its meaning and separating its claims "
-            "from any explanation you add. Do not introduce unsupported facts."
+            "from any explanation you add. Return exactly one JSON object with answer and citations "
+            "fields. Cite 1 to 5 short exact quotes copied character-for-character from the selected "
+            "note; do not invent quotations or locations. Do not introduce unsupported facts."
         ),
         "key_concepts": (
             "Extract the key concepts from only the selected note. Give a concise bullet list "
-            "with brief definitions grounded in the note; say when the note does not define a term."
+            "with brief definitions grounded in the note; say when the note does not define a term. "
+            "Return exactly one JSON object with answer and citations fields. Cite 1 to 5 short exact "
+            "quotes copied character-for-character from the selected note; do not invent quotations "
+            "or locations."
         ),
         "flashcard_draft": (
             "Create 1 to 5 concise active-recall flashcard candidates using only the selected note. "
