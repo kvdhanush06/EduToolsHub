@@ -1,12 +1,13 @@
 """Durable tutor jobs processed by the `process_ai_tutor_jobs` command."""
 
 import logging
+import json
 from datetime import timedelta
 
 from django.db import DatabaseError, transaction
 from django.utils import timezone
 
-from .ai_services import AIProviderUnavailable, generate_tutor_answer
+from .ai_services import AIProviderUnavailable, generate_tutor_answer, parse_flashcard_draft_output
 from .models import AIStudyJob
 
 
@@ -63,6 +64,10 @@ def process_ai_tutor_jobs(limit=10):
                     answer = generate_tutor_answer(
                         job.question, response_style=job.response_style,
                     )
+            if job.response_style == "flashcard_draft":
+                answer = json.dumps(
+                    {"cards": parse_flashcard_draft_output(answer)}, ensure_ascii=False,
+                )
         except AIProviderUnavailable:
             AIStudyJob.objects.filter(pk=job_id, status="processing").update(
                 status="failed", failure_code="provider_unavailable", updated_at=timezone.now(),

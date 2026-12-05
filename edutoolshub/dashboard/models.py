@@ -536,6 +536,7 @@ class AIStudyJob(models.Model):
         ("worked_example", "Worked example"),
         ("summarize_note", "Summarize selected note"),
         ("key_concepts", "Extract key concepts"),
+        ("flashcard_draft", "Generate draft flashcards"),
     ]
     STATUS_CHOICES = [
         ("pending", "Pending"),
@@ -559,6 +560,7 @@ class AIStudyJob(models.Model):
     context_text = models.CharField(max_length=12000, blank=True, default="")
     response_style = models.CharField(max_length=20, choices=RESPONSE_STYLE_CHOICES, default="clear")
     answer = models.TextField(blank=True, default="")
+    approved_draft_indices = models.JSONField(default=list, blank=True)
     status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="pending")
     failure_code = models.CharField(max_length=32, choices=FAILURE_CHOICES, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
@@ -766,6 +768,7 @@ class Flashcard(models.Model):
     source_note = models.ForeignKey(
         Notes, null=True, blank=True, on_delete=models.SET_NULL, related_name="flashcards"
     )
+    generated_by_ai = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     due_at = models.DateTimeField(default=timezone.now)
     interval_days = models.PositiveSmallIntegerField(default=0)

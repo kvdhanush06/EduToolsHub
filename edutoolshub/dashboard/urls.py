@@ -28,6 +28,7 @@ urlpatterns = [
     path("study/", views.study_mode, name="study-mode"),
     path("study/tutor/", views.ai_tutor, name="ai-tutor"),
     path("study/tutor/jobs/<int:pk>/", views.ai_tutor_job, name="ai-tutor-job"),
+    path("study/tutor/jobs/<int:pk>/drafts/<int:draft_index>/save/", views.ai_tutor_draft_save, name="ai-tutor-draft-save"),
     path("study/plan/", views.study_plan, name="study-plan"),
     path("study/plan/accept/", views.accept_study_plan_suggestion, name="study-plan-accept"),
     path("study/plan/reject/", views.reject_study_plan_suggestion, name="study-plan-reject"),

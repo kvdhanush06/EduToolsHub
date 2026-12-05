@@ -14,7 +14,27 @@
     <section class="card card-body" aria-labelledby="generated-answer-title">
       <h2 class="h5" id="generated-answer-title">AI-generated answer</h2>
       <p class="small text-muted">This response is generated and may be inaccurate. Check important details against trusted course materials.</p>
-      <div>{{ job.answer|linebreaksbr }}</div>
+      {% if job.response_style == "flashcard_draft" %}
+        {% if draft_output_valid %}
+          <p>These are AI-generated candidates grounded in the selected note. Review and edit each card before saving it. Unsaved drafts do not enter your review queue.</p>
+          {% for card in draft_cards %}
+            <section class="border rounded p-3 mb-3" aria-labelledby="draft-card-{{ card.index }}-title">
+              <h3 class="h6" id="draft-card-{{ card.index }}-title">Draft card {{ forloop.counter }}</h3>
+              {% if card.approved %}<p class="text-success" role="status">Saved to your flashcards.</p>
+              {% else %}
+                <form method="post" action="{% url 'ai-tutor-draft-save' job.pk card.index %}">
+                  {% csrf_token %}
+                  <div class="mb-2"><label class="form-label" for="draft-question-{{ card.index }}">Question</label><textarea class="form-control" id="draft-question-{{ card.index }}" name="question" rows="2" maxlength="2000" required>{{ card.question }}</textarea></div>
+                  <div class="mb-2"><label class="form-label" for="draft-answer-{{ card.index }}">Answer</label><textarea class="form-control" id="draft-answer-{{ card.index }}" name="answer" rows="3" maxlength="4000" required>{{ card.answer }}</textarea></div>
+                  <div class="mb-2"><label class="form-label" for="draft-subject-{{ card.index }}">Subject</label><input class="form-control" id="draft-subject-{{ card.index }}" name="subject" maxlength="80" value="{{ card.subject }}"></div>
+                  <div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="draft-approve-{{ card.index }}" name="approve" value="yes" required><label class="form-check-label" for="draft-approve-{{ card.index }}">I reviewed and approve this card</label></div>
+                  <button class="btn btn-primary" type="submit">Save reviewed card</button>
+                </form>
+              {% endif %}
+            </section>
+          {% empty %}<p>No valid flashcard drafts were returned. You can try another request.</p>{% endfor %}
+        {% else %}<p>No valid flashcard drafts were returned. Nothing was saved; submit a new request to try again.</p>{% endif %}
+      {% else %}<div>{{ job.answer|linebreaksbr }}</div>{% endif %}
       {% if job.context_title %}
         <section class="mt-3" aria-labelledby="context-note-title">
           <h3 class="h6" id="context-note-title">Context note used</h3>

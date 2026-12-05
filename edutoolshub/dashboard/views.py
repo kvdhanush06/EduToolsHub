@@ -23,7 +23,7 @@ from django.db.models.functions import Lower, TruncDate, TruncWeek
 from django.core.paginator import Paginator
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.http import FileResponse, HttpResponse, HttpResponseBadRequest, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.utils.decorators import method_decorator
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -31,7 +31,7 @@ from django.utils import timezone
 from django.views import generic
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .forms import (AIQuestionForm, CalendarEventRescheduleForm, CalendarImportForm, ConversationLengthForm, ConversationMassForm, DashboardCustomizationForm, FlashcardForm, FlashcardRescheduleForm, HomeworkAttachmentForm, NoteAttachmentForm, NoteFolderForm, PracticeQuizForm,
+from .forms import (AIFlashcardApprovalForm, AIQuestionForm, CalendarEventRescheduleForm, CalendarImportForm, ConversationLengthForm, ConversationMassForm, DashboardCustomizationForm, FlashcardForm, FlashcardRescheduleForm, HomeworkAttachmentForm, NoteAttachmentForm, NoteFolderForm, PracticeQuizForm,
                     AccountDeletionForm, CalendarEventForm, ConversionForm, DashboardForm, HomeWorkForm,
                     HomeworkStepForm, NotesForm, StudyGoalForm, StudySessionForm,
                     OnboardingForm, ToDoForm, TodoDependencyForm, TodoSubtaskForm,
@@ -1976,10 +1976,67 @@ def ai_tutor(request):
 @require_GET
 def ai_tutor_job(request, pk):
     job = get_object_or_404(AIStudyJob, user=request.user, pk=pk)
+    draft_cards = []
+    draft_output_valid = True
+    if job.status == "complete" and job.response_style == "flashcard_draft":
+        try:
+            from .ai_services import parse_flashcard_draft_output
+
+            draft_cards = parse_flashcard_draft_output(job.answer)
+        except ValueError:
+            draft_output_valid = False
+        for index, card in enumerate(draft_cards):
+            card["index"] = index
+            card["approved"] = index in (job.approved_draft_indices or [])
     return render(request, "dashboard/ai_tutor_job.html", {
         "job": job,
         "context_note_available": bool(job.context_note_id and job.context_note.user_id == request.user.pk),
+        "draft_cards": draft_cards,
+        "draft_output_valid": draft_output_valid,
     })
+
+
+@login_required
+@require_POST
+def ai_tutor_draft_save(request, pk, draft_index):
+    with transaction.atomic():
+        job = get_object_or_404(
+            AIStudyJob.objects.select_for_update(), user=request.user, pk=pk,
+        )
+        if job.status != "complete" or job.response_style != "flashcard_draft":
+            raise Http404
+        from .ai_services import parse_flashcard_draft_output
+
+        try:
+            draft_cards = parse_flashcard_draft_output(job.answer)
+        except ValueError:
+            raise Http404
+        if draft_index < 0 or draft_index >= len(draft_cards):
+            raise Http404
+        approved = list(job.approved_draft_indices or [])
+        if draft_index in approved:
+            messages.info(request, "This draft card has already been saved.")
+            return redirect("ai-tutor-job", pk=job.pk)
+        form = AIFlashcardApprovalForm(request.POST)
+        if not form.is_valid():
+            messages.error(request, "Review the draft fields and explicitly approve the card before saving.")
+            return redirect("ai-tutor-job", pk=job.pk)
+        source_note = job.context_note
+        if source_note and source_note.user_id != request.user.pk:
+            source_note = None
+        Flashcard.objects.create(
+            user=request.user,
+            question=form.cleaned_data["question"].strip(),
+            answer=form.cleaned_data["answer"].strip(),
+            subject=form.cleaned_data["subject"].strip(),
+            source_note=source_note,
+            generated_by_ai=True,
+        )
+        approved.append(draft_index)
+        job.approved_draft_indices = approved
+        job.save(update_fields=["approved_draft_indices"])
+    messages.success(request, "Reviewed flashcard saved to your cards.")
+    return redirect("ai-tutor-job", pk=job.pk)
 
 
 @login_required
@@ -2046,6 +2103,7 @@ def data_export(request):
              "due_at": card.due_at.isoformat(), "interval_days": card.interval_days,
              "ease_factor": card.ease_factor, "repetitions": card.repetitions,
              "is_suspended": card.is_suspended, "is_archived": card.is_archived,
+             "generated_by_ai": card.generated_by_ai,
              "buried_until": card.buried_until.isoformat() if card.buried_until else None,
              "reviews": [{"rating": review.rating, "reviewed_at": review.reviewed_at.isoformat(),
                           "scheduler_version": review.scheduler_version}
@@ -2247,6 +2305,7 @@ def data_export(request):
                 "context_note_text": item.context_text,
                 "response_style": item.response_style,
                 "answer": item.answer,
+                "approved_draft_indices": item.approved_draft_indices,
                 "status": item.status,
                 "created_at": item.created_at.isoformat(),
             }
@@ -2397,6 +2456,9 @@ def _read_account_archive(upload):
             if model is Flashcard and "buried_until" in expected_fields:
                 legacy_optional_fields.add("buried_until")
                 legacy_defaults["buried_until"] = None
+            if model is Flashcard and "generated_by_ai" in expected_fields:
+                legacy_optional_fields.add("generated_by_ai")
+                legacy_defaults["generated_by_ai"] = False
             if model is Flashcard:
                 for field_name, default_value in (("fsrs_state", None), ("fsrs_history_start_at", None)):
                     if field_name in expected_fields:
@@ -2444,16 +2506,7 @@ def _read_account_archive(upload):
                     ("context_title", ""),
                     ("context_text", ""),
                     ("response_style", "clear"),
-                ):
-                    if field_name in expected_fields:
-                        legacy_optional_fields.add(field_name)
-                        legacy_defaults[field_name] = default_value
-            if model is AIStudyJob:
-                for field_name, default_value in (
-                    ("context_note", None),
-                    ("context_title", ""),
-                    ("context_text", ""),
-                    ("response_style", "clear"),
+                    ("approved_draft_indices", []),
                 ):
                     if field_name in expected_fields:
                         legacy_optional_fields.add(field_name)

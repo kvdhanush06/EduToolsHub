@@ -205,6 +205,13 @@ class FlashcardForm(forms.ModelForm):
         self.fields["source_note"].queryset = Notes.objects.filter(user=user, is_archived=False).order_by("title", "pk")
 
 
+class AIFlashcardApprovalForm(forms.Form):
+    approve = forms.BooleanField(required=True, label="I reviewed and approve this card")
+    question = forms.CharField(max_length=2000, widget=forms.Textarea(attrs={"rows": 2}))
+    answer = forms.CharField(max_length=4000, widget=forms.Textarea(attrs={"rows": 3}))
+    subject = forms.CharField(max_length=80, required=False)
+
+
 class UserPreferencesForm(forms.ModelForm):
     timezone = forms.ChoiceField(choices=[])
     reminder_minutes = forms.IntegerField(min_value=5, max_value=10080, required=False)
@@ -294,7 +301,7 @@ class AIQuestionForm(forms.Form):
         choices=AIStudyJob.RESPONSE_STYLE_CHOICES,
         initial="clear", required=False,
         label="Answer style",
-        help_text="Summarize and key-concept styles require a selected note with text.",
+        help_text="Summarize, key-concept, and draft-card styles require a selected note with text.",
         widget=forms.Select(attrs={"class": "form-select"}),
     )
 
@@ -309,7 +316,7 @@ class AIQuestionForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
-        if cleaned.get("response_style") in {"summarize_note", "key_concepts"}:
+        if cleaned.get("response_style") in {"summarize_note", "key_concepts", "flashcard_draft"}:
             note = cleaned.get("context_note")
             if note is None:
                 self.add_error("context_note", "Select a note for this transformation.")
