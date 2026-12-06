@@ -2,7 +2,7 @@
 {% load crispy_forms_tags %}
 {% block title %}Add calendar event - EduToolsHub{% endblock title %}
 {% block content %}
-<main class="container py-4" style="max-width: 48rem">
+<main class="container py-4 content-width-48">
     <h1 class="h2">{% if event %}Edit{% else %}Add{% endif %} calendar event</h1>
     <form method="post" action="{% if event %}{% url 'calendar-event-edit' event.pk %}{% else %}{% url 'calendar-event-create' %}{% endif %}" novalidate>
         {% csrf_token %}{{ form|crispy }}

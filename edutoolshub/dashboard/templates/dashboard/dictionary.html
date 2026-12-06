@@ -21,9 +21,10 @@ Dictionary - EduToolsHub
             <div class="text-muted small">{{ phonetics }}</div>
             <audio id="player" src="{{ audio|external_url }}"></audio>
           <div class="mt-2">
-            <button class="btn btn-sm btn-outline-primary" onclick="document.getElementById('player').play()" type="button">
+            <button class="btn btn-sm btn-outline-primary" data-audio-target="player" type="button">
               <i class='fa fa-volume-up'></i> Play
             </button>
+            <p class="small" id="audio-status" role="status" aria-live="polite"></p>
           </div>
         </div>
 
@@ -53,3 +54,4 @@ Dictionary - EduToolsHub
     {% endif %}
 </section>
 {% endblock content %}
+{% block page_scripts %}<script defer src="{% static 'js/dictionary-audio.js' %}"></script>{% endblock page_scripts %}

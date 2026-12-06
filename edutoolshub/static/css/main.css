@@ -93,6 +93,18 @@ a:hover{text-decoration:underline}
 .btn-outline-primary:hover{background:var(--accent);color:#fff;border-color:var(--accent)}
 
 .content-section{padding:1.25rem;border-radius:var(--radius);background:var(--surface);color:var(--text)}
+.content-width-42{max-width:42rem}
+.content-width-44{max-width:44rem}
+.content-width-48{max-width:48rem}
+.content-width-54{max-width:54rem}
+.global-search-dialog{max-width:38rem;width:calc(100% - 2rem)}
+
+progress.study-progress,progress.workload-progress{display:block;appearance:none;width:100%;border:0;border-radius:999px;background:#d6dee6;color:var(--accent)}
+progress.study-progress{height:.6rem}
+progress.workload-progress{height:.7rem}
+progress.study-progress::-webkit-progress-bar,progress.workload-progress::-webkit-progress-bar{border-radius:999px;background:#d6dee6}
+progress.study-progress::-webkit-progress-value,progress.workload-progress::-webkit-progress-value{border-radius:999px;background:var(--accent)}
+progress.study-progress::-moz-progress-bar,progress.workload-progress::-moz-progress-bar{border-radius:999px;background:var(--accent)}
 
 input,textarea,select,.list-group-item,.table{background-color:var(--surface);color:var(--text);border-color:var(--border)}
 .text-muted{color:var(--muted)!important}
@@ -108,7 +120,6 @@ main.study-focus-mode #study-timer-section .card-body{width:100%}
 
 .workload-chart-row{margin-bottom:.85rem}
 .workload-chart-row:last-child{margin-bottom:0}
-.workload-chart-row .progress{height:.7rem}
 
 /* Responsive tweaks */
 @media (max-width:768px){main{padding:1rem}.card-img-top{height:160px}}

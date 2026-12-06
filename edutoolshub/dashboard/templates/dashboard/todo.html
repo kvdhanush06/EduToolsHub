@@ -181,7 +181,7 @@ ToDo - EduToolsHub
 </div>
 {% endblock content %}
 {% if sort == "custom" %}
-<script>
+<script nonce="{{ CSP_NONCE }}">
   document.addEventListener('DOMContentLoaded', function () {
     const body = document.querySelector('.table-responsive tbody');
     if (!body) return;

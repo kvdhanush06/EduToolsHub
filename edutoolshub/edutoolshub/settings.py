@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
+from csp.constants import NONCE, NONE, SELF
 
 load_dotenv()
 
@@ -54,6 +55,7 @@ INSTALLED_APPS = [
     "dashboard",
     "crispy_forms",
     "crispy_bootstrap5",
+    "csp",
 ]
 
 CRISPY_ALLOWED_TEMPLATE_PACKS = "bootstrap5"
@@ -71,7 +73,34 @@ MIDDLEWARE = [
     "dashboard.middleware.PrivateResponseHeadersMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "csp.middleware.CSPMiddleware",
 ]
+
+CONTENT_SECURITY_POLICY = {
+    "DIRECTIVES": {
+        "default-src": [SELF],
+        "base-uri": [SELF],
+        "object-src": [NONE],
+        "frame-ancestors": [NONE],
+        "form-action": [SELF],
+        "script-src": [SELF, "https://cdn.jsdelivr.net", NONCE],
+        "style-src": [
+            SELF, "https://cdn.jsdelivr.net", "https://cdnjs.cloudflare.com",
+            "https://fonts.googleapis.com",
+        ],
+        "font-src": [
+            SELF, "https://cdnjs.cloudflare.com", "https://fonts.gstatic.com", "data:",
+        ],
+        "img-src": [
+            SELF, "data:", "https://*.google.com", "https://*.googleusercontent.com",
+            "https://*.ytimg.com",
+        ],
+        "media-src": [SELF, "https://*.dictionaryapi.dev"],
+        "connect-src": [SELF],
+        "manifest-src": [SELF],
+        "worker-src": [SELF],
+    },
+}
 
 ROOT_URLCONF = "edutoolshub.urls"
 
@@ -87,6 +116,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "dashboard.context_processors.recent_global_searches",
+                "csp.context_processors.nonce",
             ],
         },
     },

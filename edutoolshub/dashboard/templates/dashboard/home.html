@@ -17,7 +17,7 @@
   <div class="row g-3 mb-4">
     <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><p class="text-muted mb-1">Tasks completed</p><p class="h3 mb-0">{{ completion_stats.tasks_done }} <span class="fs-6 text-muted">/ {{ completion_stats.tasks_total }}</span></p></div></div></div>
     <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><p class="text-muted mb-1">Assignments completed</p><p class="h3 mb-0">{{ completion_stats.homework_done }} <span class="fs-6 text-muted">/ {{ completion_stats.homework_total }}</span></p></div></div></div>
-    <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><p class="text-muted mb-1">Task completion</p><p class="h3 mb-0">{{ completion_stats.tasks_percent }}%</p><div class="progress mt-2" role="progressbar" aria-label="Task completion" aria-valuenow="{{ completion_stats.tasks_percent }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width: {{ completion_stats.tasks_percent }}%"></div></div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><p class="text-muted mb-1">Task completion</p><p class="h3 mb-0">{{ completion_stats.tasks_percent }}%</p><progress class="study-progress mt-2" aria-label="Task completion" value="{{ completion_stats.tasks_percent }}" max="100">{{ completion_stats.tasks_percent }}%</progress></div></div></div>
     <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><p class="text-muted mb-1">Open deadlines</p><p class="h3 mb-0">{{ completion_stats.open_deadlines }}</p></div></div></div>
     <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><p class="text-muted mb-1">Study this week</p><p class="h3 mb-0">{{ weekly_study_minutes }} <span class="fs-6 text-muted">minutes</span></p><a href="{% url 'study-mode' %}">Study activity</a></div></div></div>
   </div>
@@ -33,9 +33,7 @@
               <time datetime="{{ day.date|date:'Y-m-d' }}">{{ day.date|date:"D, M j" }}</time>
               <span><strong>{{ day.total_minutes }} minutes</strong> <span class="text-muted">({{ day.task_count }} task{{ day.task_count|pluralize }}, {{ day.homework_count }} assignment{{ day.homework_count|pluralize }})</span></span>
             </div>
-            <div class="progress" role="img" aria-label="{{ day.date|date:'l, F j' }}: {{ day.total_minutes }} estimated workload minutes">
-              <div class="progress-bar" style="width: {{ day.bar_percent }}%"></div>
-            </div>
+            <progress class="workload-progress" value="{{ day.bar_percent }}" max="100" aria-label="{{ day.date|date:'l, F j' }}: {{ day.total_minutes }} estimated workload minutes">{{ day.bar_percent }}%</progress>
           </li>{% endfor %}
         </ol>
         {% else %}<p class="mb-0">No open work is scheduled for the next seven days. <a href="{% url 'todo' %}">Schedule a task</a> or <a href="{% url 'homework' %}">add an assignment</a>.</p>{% endif %}
@@ -51,9 +49,7 @@
               <time datetime="{{ week.week_start|date:'Y-m-d' }}">Week of {{ week.week_start|date:"M j" }}</time>
               <strong>{{ week.session_count }} session{{ week.session_count|pluralize }}</strong>
             </div>
-            <div class="progress" role="img" aria-label="Week of {{ week.week_start|date:'F j' }}: {{ week.session_count }} completed study sessions">
-              <div class="progress-bar" style="width: {{ week.bar_percent }}%"></div>
-            </div>
+            <progress class="workload-progress" value="{{ week.bar_percent }}" max="100" aria-label="Week of {{ week.week_start|date:'F j' }}: {{ week.session_count }} completed study sessions">{{ week.bar_percent }}%</progress>
           </li>{% endfor %}
         </ol>
       </div></div>

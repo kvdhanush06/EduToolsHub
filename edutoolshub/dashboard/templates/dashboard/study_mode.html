@@ -16,9 +16,9 @@
         <div class="d-flex flex-wrap justify-content-between gap-3"><div><h2 class="h4" id="study-goals-title">Study goals</h2>
             <p>Current streak: <strong>{{ current_streak }} day{{ current_streak|pluralize }}</strong></p>
             <p class="mb-1">Daily goal: {{ today_minutes }} / {{ goal.daily_minutes }} minutes{% if daily_goal_met %} · Goal reached{% endif %}</p>
-            <div class="progress mb-3" role="progressbar" aria-label="Daily study goal" aria-valuenow="{{ today_minutes }}" aria-valuemin="0" aria-valuemax="{{ goal.daily_minutes }}"><div class="progress-bar" style="width: {% widthratio today_minutes goal.daily_minutes 100 %}%"></div></div>
+            <progress class="study-progress mb-3" aria-label="Daily study goal" value="{{ today_minutes }}" max="{{ goal.daily_minutes }}">{{ today_minutes }} of {{ goal.daily_minutes }} minutes</progress>
             <p class="mb-1">Weekly goal: {{ week_minutes }} / {{ goal.weekly_minutes }} minutes{% if weekly_goal_met %} · Goal reached{% endif %}</p>
-            <div class="progress" role="progressbar" aria-label="Weekly study goal" aria-valuenow="{{ week_minutes }}" aria-valuemin="0" aria-valuemax="{{ goal.weekly_minutes }}"><div class="progress-bar" style="width: {% widthratio week_minutes goal.weekly_minutes 100 %}%"></div></div>
+            <progress class="study-progress" aria-label="Weekly study goal" value="{{ week_minutes }}" max="{{ goal.weekly_minutes }}">{{ week_minutes }} of {{ goal.weekly_minutes }} minutes</progress>
         </div>
         <form method="post" action="{% url 'study-goal' %}" class="row g-2 align-items-end">{% csrf_token %}
             <div class="col-12">{{ goal_form.daily_minutes.label_tag }}{{ goal_form.daily_minutes }}</div>
@@ -97,7 +97,7 @@
         </tbody></table></div>{% else %}<p class="text-muted">Your study sessions will appear here after you finish one.</p>{% endif %}
     </section>
 </main>
-<script>
+<script nonce="{{ CSP_NONCE }}">
 (() => {
   const stopwatch = document.getElementById('stopwatch');
   if (stopwatch && stopwatch.dataset.paused !== 'true') {

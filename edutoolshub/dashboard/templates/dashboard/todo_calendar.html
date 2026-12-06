@@ -74,7 +74,7 @@
     <p id="calendar-move-help" class="small text-muted">Drag an event to another date to move its full recurring series. Keyboard and touch users can open the event and change its dates in the edit form.</p>
     <form id="calendar-reschedule-form" method="post" hidden>{% csrf_token %}<input type="hidden" name="date" value=""></form>
 </main>
-<script>
+<script nonce="{{ CSP_NONCE }}">
   document.addEventListener('DOMContentLoaded', function () {
     const calendar = document.querySelector('[data-calendar-date]')?.closest('main');
     const form = document.getElementById('calendar-reschedule-form');
