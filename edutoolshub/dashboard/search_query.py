@@ -41,6 +41,21 @@ def filter_all_tokens(queryset, query, field_lookups):
     return queryset
 
 
+def _candidate_words(row, field_lookups):
+    """Collect searchable words from one bounded candidate row."""
+    words = set()
+    for field in field_lookups:
+        value = row.get(field)
+        if isinstance(value, (list, tuple)):
+            value = " ".join(str(part) for part in value)
+        words.update(
+            word
+            for word in TOKEN_PATTERN.split(str(value or "").casefold()[:2000])
+            if len(word) >= 4
+        )
+    return words
+
+
 def fuzzy_search(queryset, query, field_lookups, ordering, limit=10, candidate_limit=500):
     """Return bounded typo-tolerant matches from an already scoped queryset."""
     tokens = query_tokens(query)
@@ -52,15 +67,7 @@ def fuzzy_search(queryset, query, field_lookups, ordering, limit=10, candidate_l
     )
     matching_candidates = []
     for row in candidate_rows:
-        candidate_words = set()
-        for field in field_lookups:
-            value = row.get(field)
-            if isinstance(value, (list, tuple)):
-                value = " ".join(str(part) for part in value)
-            candidate_words.update(
-                word for word in TOKEN_PATTERN.split(str(value or "").casefold()[:2000])
-                if len(word) >= 4
-            )
+        candidate_words = _candidate_words(row, field_lookups)
         similarity_scores = []
         for token in tokens:
             best_similarity = max(

@@ -1349,29 +1349,6 @@ def calendar_import(request):
 
 @login_required
 def calendar_export(request):
-    def escape(value):
-        normalized = str(value).replace("\r\n", "\n").replace("\r", "\n")
-        normalized = "".join(
-            character for character in normalized
-            if character in "\n\t" or ord(character) >= 32
-        )
-        return normalized.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
-
-    def fold_line(line):
-        chunks = []
-        current = ""
-        current_bytes = 0
-        for character in line:
-            character_bytes = len(character.encode("utf-8"))
-            if current_bytes + character_bytes > 75:
-                chunks.append(current)
-                current = " "
-                current_bytes = 1
-            current += character
-            current_bytes += character_bytes
-        chunks.append(current)
-        return "\r\n".join(chunks)
-
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//EduToolsHub//Academic Calendar//EN"]
     for event in CalendarEvent.objects.filter(user=request.user).order_by("starts_at", "pk"):
         if event.is_all_day:
@@ -1385,17 +1362,42 @@ def calendar_export(request):
         lines.extend([
             "BEGIN:VEVENT", f"UID:event-{event.pk}@edutoolshub",
             f"DTSTAMP:{timezone.now().astimezone(datetime_timezone.utc).strftime('%Y%m%dT%H%M%SZ')}",
-            start_line, end_line, f"SUMMARY:{escape(event.title)}",
-            f"DESCRIPTION:{escape(event.description)}", f"CATEGORIES:{escape(event.category)}",
+            start_line, end_line, f"SUMMARY:{_escape_ical_text(event.title)}",
+            f"DESCRIPTION:{_escape_ical_text(event.description)}", f"CATEGORIES:{_escape_ical_text(event.category)}",
         ])
         if event.recurrence in {"weekly", "monthly"}:
             lines.append(f"RRULE:FREQ={event.recurrence.upper()}")
         lines.append("END:VEVENT")
     lines.append("END:VCALENDAR")
-    response = HttpResponse("\r\n".join(fold_line(line) for line in lines) + "\r\n", content_type="text/calendar; charset=utf-8")
+    response = HttpResponse("\r\n".join(_fold_ical_line(line) for line in lines) + "\r\n", content_type="text/calendar; charset=utf-8")
     response["Content-Disposition"] = 'attachment; filename="edutoolshub-calendar.ics"'
     response["Cache-Control"] = "no-store"
     return response
+
+
+def _escape_ical_text(value):
+    normalized = str(value).replace("\r\n", "\n").replace("\r", "\n")
+    normalized = "".join(
+        character for character in normalized
+        if character in "\n\t" or ord(character) >= 32
+    )
+    return normalized.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
+
+
+def _fold_ical_line(line):
+    chunks = []
+    current = ""
+    current_bytes = 0
+    for character in line:
+        character_bytes = len(character.encode("utf-8"))
+        if current_bytes + character_bytes > 75:
+            chunks.append(current)
+            current = " "
+            current_bytes = 1
+        current += character
+        current_bytes += character_bytes
+    chunks.append(current)
+    return "\r\n".join(chunks)
 
 
 @login_required
@@ -2152,6 +2154,257 @@ def notification_read(request, pk):
     return redirect("notifications")
 
 
+def _export_flashcards(user):
+    return [
+        {"question": card.question, "answer": card.answer, "subject": card.subject,
+         "source_note": card.source_note.title if card.source_note_id else None,
+         "due_at": card.due_at.isoformat(), "interval_days": card.interval_days,
+         "ease_factor": card.ease_factor, "repetitions": card.repetitions,
+         "is_suspended": card.is_suspended, "is_archived": card.is_archived,
+         "generated_by_ai": card.generated_by_ai,
+         "buried_until": card.buried_until.isoformat() if card.buried_until else None,
+         "reviews": [{"rating": review.rating, "reviewed_at": review.reviewed_at.isoformat(),
+                      "scheduler_version": review.scheduler_version}
+                     for review in card.reviews.all()]}
+        for card in Flashcard.objects.filter(user=user).select_related("source_note").prefetch_related("reviews")
+    ]
+
+
+def _export_quizzes(user):
+    return [
+        {"title": quiz.title, "source_note": quiz.source_note.title if quiz.source_note_id else None,
+         "questions": [{"prompt": question.prompt, "question_type": question.question_type,
+                        "choices": question.choices, "correct_index": question.correct_index,
+                        "correct_indices": question.correct_indices,
+                        "distractor_explanations": question.distractor_explanations,
+                        "explanation": question.explanation}
+                       for question in quiz.questions.all()],
+         "attempts": [{"score": attempt.score, "question_count": attempt.question_count,
+                       "submitted_at": attempt.submitted_at.isoformat()}
+                      for attempt in quiz.attempts.filter(user=user)]}
+        for quiz in PracticeQuiz.objects.filter(user=user).select_related("source_note").prefetch_related("questions", "attempts")
+    ]
+
+
+def _export_notes(notes):
+    return [
+        {
+            "title": note.title,
+            "description": note.description,
+            "category": note.category,
+            "tags": note.tags,
+            "is_pinned": note.is_pinned,
+            "is_favorite": note.is_favorite,
+            "folder": note.folder.name if note.folder_id else None,
+            "is_archived": note.is_archived,
+            "linked_notes": [link.target.title for link in note.outgoing_links.all()],
+            "revisions": [
+                {"title": revision.title, "description": revision.description,
+                 "category": revision.category, "tags": revision.tags,
+                 "folder": revision.folder_name, "created_at": revision.created_at.isoformat()}
+                for revision in note.revisions.all()
+            ],
+            "updated_at": note.updated_at.isoformat(),
+            "attachments": [
+                {
+                    "original_name": attachment.original_name,
+                    "content_type": attachment.content_type,
+                    "size": attachment.size,
+                    "created_at": attachment.created_at.isoformat(),
+                }
+                for attachment in note.attachments.all()
+            ],
+        }
+        for note in notes
+    ]
+
+
+def _export_homework(homeworks):
+    return [
+        {
+            "subject": homework_item.subject,
+            "course": homework_item.course,
+            "title": homework_item.title,
+            "description": homework_item.description,
+            "notes": homework_item.notes,
+            "due": homework_item.due.isoformat(),
+            "recurrence": homework_item.recurrence,
+            "priority": homework_item.priority,
+            "estimated_minutes": homework_item.estimated_minutes,
+            "mastery_rating": homework_item.mastery_rating,
+            "is_finished": homework_item.is_finished,
+            "is_archived": homework_item.is_archived,
+            "requirements": [
+                {"title": step.title, "is_finished": step.is_finished, "position": step.position}
+                for step in homework_item.steps.all()
+            ],
+            "attachments": [
+                {
+                    "original_name": attachment.original_name,
+                    "content_type": attachment.content_type,
+                    "size": attachment.size,
+                    "created_at": attachment.created_at.isoformat(),
+                }
+                for attachment in homework_item.attachments.all()
+            ],
+        }
+        for homework_item in homeworks
+    ]
+
+
+def _export_tasks(todos):
+    return [
+        {
+            "title": task.title,
+            "description": task.description,
+            "notes": task.notes,
+            "category": task.category,
+            "tags": task.tags,
+            "due": task.due.isoformat() if task.due else None,
+            "recurrence": task.recurrence,
+            "priority": task.priority,
+            "estimated_minutes": task.estimated_minutes,
+            "mastery_rating": task.mastery_rating,
+            "is_finished": task.is_finished,
+            "is_archived": task.is_archived,
+            "status": task.status,
+            "position": task.position,
+            "subtasks": [
+                {"title": child.title, "is_finished": child.is_finished, "position": child.position}
+                for child in task.subtasks.all()
+            ],
+            "prerequisites": [
+                dependency.prerequisite.title
+                for dependency in task.dependencies.all()
+            ],
+        }
+        for task in todos
+    ]
+
+
+def _export_study_sessions(user):
+    return [
+        {
+            "subject": session.subject,
+            "notes": session.notes,
+            "started_at": session.started_at.isoformat(),
+            "ended_at": session.ended_at.isoformat() if session.ended_at else None,
+            "task": session.task.title if session.task_id else None,
+        }
+        for session in StudySession.objects.filter(user=user).select_related("task").order_by("pk")
+    ]
+
+
+def _export_saved_resources(user):
+    return [
+        {
+            "provider": resource.provider,
+            "title": resource.title,
+            "url": resource.url,
+            "description": resource.description,
+            "collection": resource.collection,
+            "is_favorite": resource.is_favorite,
+            "created_at": resource.created_at.isoformat(),
+            "last_accessed_at": resource.last_accessed_at.isoformat()
+            if resource.last_accessed_at else None,
+        }
+        for resource in SavedResource.objects.filter(user=user).order_by("pk")
+    ]
+
+
+def _export_calendar_events(user):
+    return [
+        {
+            "title": event.title,
+            "description": event.description,
+            "category": event.category,
+            "starts_at": event.starts_at.isoformat(),
+            "ends_at": event.ends_at.isoformat(),
+            "is_all_day": event.is_all_day,
+            "recurrence": event.recurrence,
+            "planned_task": event.planned_task.title if event.planned_task_id else None,
+            "planned_assignment": event.planned_homework.title if event.planned_homework_id else None,
+            "planned_minutes": event.planned_minutes,
+        }
+        for event in CalendarEvent.objects.filter(user=user)
+        .select_related("planned_task", "planned_homework").order_by("pk")
+    ]
+
+
+def _export_study_goal(user):
+    return (
+        {
+            "daily_minutes": user.study_goal.daily_minutes,
+            "weekly_minutes": user.study_goal.weekly_minutes,
+        }
+        if StudyGoal.objects.filter(user=user).exists()
+        else None
+    )
+
+
+def _export_notification_preferences(user):
+    return (
+        {
+            "task_reminders": user.preferences.task_reminders,
+            "homework_reminders": user.preferences.homework_reminders,
+            "exam_reminders": user.preferences.exam_reminders,
+            "calendar_event_reminders": user.preferences.calendar_event_reminders,
+            "study_reminders": user.preferences.study_reminders,
+            "daily_summary": user.preferences.daily_summary,
+            "weekly_summary": user.preferences.weekly_summary,
+            "reminder_minutes": user.preferences.reminder_minutes,
+            "daily_review_target": user.preferences.daily_review_target,
+            "daily_new_card_target": user.preferences.daily_new_card_target,
+            "flashcard_max_interval_days": user.preferences.flashcard_max_interval_days,
+            "flashcard_scheduler": user.preferences.flashcard_scheduler,
+            "flashcard_desired_retention": float(user.preferences.flashcard_desired_retention),
+            "flashcard_learning_steps": user.preferences.flashcard_learning_steps,
+            "flashcard_relearning_steps": user.preferences.flashcard_relearning_steps,
+            "timezone": user.preferences.timezone,
+            "theme": user.preferences.theme,
+            "onboarding_complete": user.preferences.onboarding_complete,
+            "academic_level": user.preferences.academic_level,
+            "subjects": user.preferences.subjects,
+            "preferred_study_start": user.preferences.preferred_study_start.isoformat()
+            if user.preferences.preferred_study_start else None,
+            "preferred_study_end": user.preferences.preferred_study_end.isoformat()
+            if user.preferences.preferred_study_end else None,
+        }
+        if UserPreferences.objects.filter(user=user).exists()
+        else None
+    )
+
+
+def _export_notifications(user):
+    return [
+        {
+            "kind": notification.kind,
+            "message": notification.message,
+            "scheduled_for": notification.scheduled_for.isoformat(),
+            "created_at": notification.created_at.isoformat(),
+            "read_at": notification.read_at.isoformat() if notification.read_at else None,
+        }
+        for notification in Notification.objects.filter(user=user).order_by("pk")
+    ]
+
+
+def _export_ai_tutor_jobs(user):
+    return [
+        {
+            "question": job.question,
+            "context_note_title": job.context_title,
+            "context_note_text": job.context_text,
+            "response_style": job.response_style,
+            "answer": job.answer,
+            "answer_citations": job.answer_citations,
+            "approved_draft_indices": job.approved_draft_indices,
+            "status": job.status,
+            "created_at": job.created_at.isoformat(),
+        }
+        for job in AIStudyJob.objects.filter(user=user).order_by("created_at", "pk")
+    ]
+
+
 def _build_account_export_payload(user, notes, homeworks, todos):
     return {
         "schema_version": 2,
@@ -2164,221 +2417,18 @@ def _build_account_export_payload(user, notes, homeworks, todos):
             "date_joined": user.date_joined.isoformat(),
         },
         "records": _export_model_records(user),
-        "flashcards": [
-            {"question": card.question, "answer": card.answer, "subject": card.subject,
-             "source_note": card.source_note.title if card.source_note_id else None,
-             "due_at": card.due_at.isoformat(), "interval_days": card.interval_days,
-             "ease_factor": card.ease_factor, "repetitions": card.repetitions,
-             "is_suspended": card.is_suspended, "is_archived": card.is_archived,
-             "generated_by_ai": card.generated_by_ai,
-             "buried_until": card.buried_until.isoformat() if card.buried_until else None,
-             "reviews": [{"rating": review.rating, "reviewed_at": review.reviewed_at.isoformat(),
-                          "scheduler_version": review.scheduler_version}
-                         for review in card.reviews.all()]}
-            for card in Flashcard.objects.filter(user=user).select_related("source_note").prefetch_related("reviews")
-        ],
-        "quizzes": [
-            {"title": quiz.title, "source_note": quiz.source_note.title if quiz.source_note_id else None,
-             "questions": [{"prompt": question.prompt, "question_type": question.question_type,
-                            "choices": question.choices, "correct_index": question.correct_index,
-                            "correct_indices": question.correct_indices,
-                            "distractor_explanations": question.distractor_explanations,
-                            "explanation": question.explanation}
-                           for question in quiz.questions.all()],
-             "attempts": [{"score": attempt.score, "question_count": attempt.question_count,
-                           "submitted_at": attempt.submitted_at.isoformat()}
-                          for attempt in quiz.attempts.filter(user=user)]}
-            for quiz in PracticeQuiz.objects.filter(user=user).select_related("source_note").prefetch_related("questions", "attempts")
-        ],
-        "notes": [
-            {
-                "title": note.title,
-                "description": note.description,
-                "category": note.category,
-                "tags": note.tags,
-                "is_pinned": note.is_pinned,
-                "is_favorite": note.is_favorite,
-                "folder": note.folder.name if note.folder_id else None,
-                "is_archived": note.is_archived,
-                "linked_notes": [link.target.title for link in note.outgoing_links.all()],
-                "revisions": [
-                    {"title": revision.title, "description": revision.description,
-                     "category": revision.category, "tags": revision.tags,
-                     "folder": revision.folder_name, "created_at": revision.created_at.isoformat()}
-                    for revision in note.revisions.all()
-                ],
-                "updated_at": note.updated_at.isoformat(),
-                "attachments": [
-                    {
-                        "original_name": attachment.original_name,
-                        "content_type": attachment.content_type,
-                        "size": attachment.size,
-                        "created_at": attachment.created_at.isoformat(),
-                    }
-                    for attachment in note.attachments.all()
-                ],
-            }
-            for note in notes
-        ],
-        "homework": [
-            {
-                "subject": homework_item.subject,
-                "course": homework_item.course,
-                "title": homework_item.title,
-                "description": homework_item.description,
-                "notes": homework_item.notes,
-                "due": homework_item.due.isoformat(),
-                "recurrence": homework_item.recurrence,
-                "priority": homework_item.priority,
-                "estimated_minutes": homework_item.estimated_minutes,
-                "mastery_rating": homework_item.mastery_rating,
-                "is_finished": homework_item.is_finished,
-                "is_archived": homework_item.is_archived,
-                "requirements": [
-                    {"title": step.title, "is_finished": step.is_finished, "position": step.position}
-                    for step in homework_item.steps.all()
-                ],
-                "attachments": [
-                    {
-                        "original_name": attachment.original_name,
-                        "content_type": attachment.content_type,
-                        "size": attachment.size,
-                        "created_at": attachment.created_at.isoformat(),
-                    }
-                    for attachment in homework_item.attachments.all()
-                ],
-            }
-            for homework_item in homeworks
-        ],
-        "tasks": [
-            {
-                "title": task.title,
-                "description": task.description,
-                "notes": task.notes,
-                "category": task.category,
-                "tags": task.tags,
-                "due": task.due.isoformat() if task.due else None,
-                "recurrence": task.recurrence,
-                "priority": task.priority,
-                "estimated_minutes": task.estimated_minutes,
-                "mastery_rating": task.mastery_rating,
-                "is_finished": task.is_finished,
-                "is_archived": task.is_archived,
-                "status": task.status,
-                "position": task.position,
-                "subtasks": [
-                    {"title": child.title, "is_finished": child.is_finished, "position": child.position}
-                    for child in task.subtasks.all()
-                ],
-                "prerequisites": [
-                    dependency.prerequisite.title
-                    for dependency in task.dependencies.all()
-                ],
-            }
-            for task in todos
-        ],
-        "study_sessions": [
-            {
-                "subject": session.subject,
-                "notes": session.notes,
-                "started_at": session.started_at.isoformat(),
-                "ended_at": session.ended_at.isoformat() if session.ended_at else None,
-                "task": session.task.title if session.task_id else None,
-            }
-            for session in StudySession.objects.filter(user=user).select_related("task").order_by("pk")
-        ],
-        "saved_resources": [
-            {
-                "provider": resource.provider,
-                "title": resource.title,
-                "url": resource.url,
-                "description": resource.description,
-                "collection": resource.collection,
-                "is_favorite": resource.is_favorite,
-                "created_at": resource.created_at.isoformat(),
-                "last_accessed_at": resource.last_accessed_at.isoformat()
-                if resource.last_accessed_at else None,
-            }
-            for resource in SavedResource.objects.filter(user=user).order_by("pk")
-        ],
-        "calendar_events": [
-            {
-                "title": event.title,
-                "description": event.description,
-                "category": event.category,
-                "starts_at": event.starts_at.isoformat(),
-                "ends_at": event.ends_at.isoformat(),
-                "is_all_day": event.is_all_day,
-                "recurrence": event.recurrence,
-                "planned_task": event.planned_task.title if event.planned_task_id else None,
-                "planned_assignment": event.planned_homework.title if event.planned_homework_id else None,
-                "planned_minutes": event.planned_minutes,
-            }
-            for event in CalendarEvent.objects.filter(user=user)
-            .select_related("planned_task", "planned_homework").order_by("pk")
-        ],
-        "study_goal": (
-            {
-                "daily_minutes": user.study_goal.daily_minutes,
-                "weekly_minutes": user.study_goal.weekly_minutes,
-            }
-            if StudyGoal.objects.filter(user=user).exists()
-            else None
-        ),
-        "notification_preferences": (
-            {
-                "task_reminders": user.preferences.task_reminders,
-                "homework_reminders": user.preferences.homework_reminders,
-                "exam_reminders": user.preferences.exam_reminders,
-                "calendar_event_reminders": user.preferences.calendar_event_reminders,
-                "study_reminders": user.preferences.study_reminders,
-                "daily_summary": user.preferences.daily_summary,
-                "weekly_summary": user.preferences.weekly_summary,
-                "reminder_minutes": user.preferences.reminder_minutes,
-                "daily_review_target": user.preferences.daily_review_target,
-                "daily_new_card_target": user.preferences.daily_new_card_target,
-                "flashcard_max_interval_days": user.preferences.flashcard_max_interval_days,
-                "flashcard_scheduler": user.preferences.flashcard_scheduler,
-                "flashcard_desired_retention": float(user.preferences.flashcard_desired_retention),
-                "flashcard_learning_steps": user.preferences.flashcard_learning_steps,
-                "flashcard_relearning_steps": user.preferences.flashcard_relearning_steps,
-                "timezone": user.preferences.timezone,
-                "theme": user.preferences.theme,
-                "onboarding_complete": user.preferences.onboarding_complete,
-                "academic_level": user.preferences.academic_level,
-                "subjects": user.preferences.subjects,
-                "preferred_study_start": user.preferences.preferred_study_start.isoformat()
-                if user.preferences.preferred_study_start else None,
-                "preferred_study_end": user.preferences.preferred_study_end.isoformat()
-                if user.preferences.preferred_study_end else None,
-            }
-            if UserPreferences.objects.filter(user=user).exists()
-            else None
-        ),
-        "notifications": [
-            {
-                "kind": notification.kind,
-                "message": notification.message,
-                "scheduled_for": notification.scheduled_for.isoformat(),
-                "created_at": notification.created_at.isoformat(),
-                "read_at": notification.read_at.isoformat() if notification.read_at else None,
-            }
-            for notification in Notification.objects.filter(user=user).order_by("pk")
-        ],
-        "ai_tutor_jobs": [
-            {
-                "question": job.question,
-                "context_note_title": job.context_title,
-                "context_note_text": job.context_text,
-                "response_style": job.response_style,
-                "answer": job.answer,
-                "answer_citations": job.answer_citations,
-                "approved_draft_indices": job.approved_draft_indices,
-                "status": job.status,
-                "created_at": job.created_at.isoformat(),
-            }
-            for job in AIStudyJob.objects.filter(user=user).order_by("created_at", "pk")
-        ],
+        "flashcards": _export_flashcards(user),
+        "quizzes": _export_quizzes(user),
+        "notes": _export_notes(notes),
+        "homework": _export_homework(homeworks),
+        "tasks": _export_tasks(todos),
+        "study_sessions": _export_study_sessions(user),
+        "saved_resources": _export_saved_resources(user),
+        "calendar_events": _export_calendar_events(user),
+        "study_goal": _export_study_goal(user),
+        "notification_preferences": _export_notification_preferences(user),
+        "notifications": _export_notifications(user),
+        "ai_tutor_jobs": _export_ai_tutor_jobs(user),
     }
 
 
