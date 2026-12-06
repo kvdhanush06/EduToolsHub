@@ -48,17 +48,19 @@ TASK_MARKER = re.compile(r"^\[([ \txX])\](?:[ \t]+|(?=\n|$))")
 
 def mark_tasklist_items(state: StateCore) -> None:
     """Remove task markers before inline parsing and record their state."""
-    for index, token in enumerate(state.tokens):
+    for list_item_index, token in enumerate(state.tokens):
         if token.type != "list_item_open":
             continue
-        paragraph, inline = state.tokens[index + 1:index + 3]
-        if paragraph.type != "paragraph_open" or inline.type != "inline":
+        paragraph_token, inline_token = state.tokens[
+            list_item_index + 1:list_item_index + 3
+        ]
+        if paragraph_token.type != "paragraph_open" or inline_token.type != "inline":
             continue
-        marker = TASK_MARKER.match(inline.content)
+        marker = TASK_MARKER.match(inline_token.content)
         if marker:
-            inline.meta = inline.meta or {}
-            inline.meta["tasklist_checked"] = marker.group(1).lower() == "x"
-            inline.content = inline.content[marker.end():]
+            inline_token.meta = inline_token.meta or {}
+            inline_token.meta["tasklist_checked"] = marker.group(1).lower() == "x"
+            inline_token.content = inline_token.content[marker.end():]
 
 
 def add_tasklist_controls(state: StateCore) -> None:

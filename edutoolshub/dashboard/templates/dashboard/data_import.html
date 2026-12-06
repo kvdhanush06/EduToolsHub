@@ -13,7 +13,7 @@
             {% if validated %}
             <div class="alert alert-success" role="status">
                 <p class="mb-1">The backup passed archive and record validation.</p>
-                {% if counts %}<p class="mb-0">Records included: {% for key, count in counts.items %}{{ key }} {{ count }}{% if not forloop.last %}; {% endif %}{% endfor %}</p>{% else %}<p class="mb-0">The backup contains no account records.</p>{% endif %}
+                {% if counts %}<p class="mb-0">Records included: {% for record_type, record_count in counts.items %}{{ record_type }} {{ record_count }}{% if not forloop.last %}; {% endif %}{% endfor %}</p>{% else %}<p class="mb-0">The backup contains no account records.</p>{% endif %}
             </div>
             <p>To continue, select the same backup again and confirm that you want to replace your account data.</p>
             {% endif %}

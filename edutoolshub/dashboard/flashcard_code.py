@@ -10,5 +10,5 @@ def fenced_code_content(value):
     """Return code only when the entire value is one fenced block."""
     if not isinstance(value, str):
         return None
-    match = FENCED_CODE_PATTERN.fullmatch(value)
-    return match.group("code") if match else None
+    code_block_match = FENCED_CODE_PATTERN.fullmatch(value)
+    return code_block_match.group("code") if code_block_match else None

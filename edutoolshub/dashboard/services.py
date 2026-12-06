@@ -1,8 +1,4 @@
-"""Helper services for external APIs and conversion utilities used by views.
-
-This module centralizes network calls and conversion logic to improve
-testability and readability of the view layer.
-"""
+"""External resource providers and conversion helpers used by views."""
 
 import functools
 import logging
@@ -16,38 +12,25 @@ from requests.adapters import HTTPAdapter
 from requests.sessions import Session
 from urllib3.util.retry import Retry
 
-# Some versions of `httpx` (used by `youtubesearchpython`) do not accept a
-# `proxies` keyword on the top-level `httpx.post` convenience function. The
-# third-party package calls `httpx.post(..., proxies=...)` which raises
-# TypeError if the installed httpx version doesn't accept that kwarg. To
-# remain compatible across httpx versions we monkeypatch `httpx.post` early
-# so that a `proxies` kw is accepted and forwarded to a short-lived
-# `httpx.Client` when provided.
+# The YouTube client passes ``proxies`` to httpx.post. Support that argument
+# across httpx versions while leaving ordinary requests on the original API.
 try:
     import httpx
 
     _httpx_post_original = getattr(httpx, "post")
 
     def _httpx_post_compat(*args, **kwargs):
-        # Pop proxies if present; if provided, use a Client that accepts
-        # proxies. Otherwise call the original convenience function.
         proxies = kwargs.pop("proxies", None)
         if proxies:
-            # httpx.Client accepts `proxies` and will honor the mapping.
-            with httpx.Client(proxies=proxies) as _client:
-                return _client.post(*args, **kwargs)
+            with httpx.Client(proxies=proxies) as client:
+                return client.post(*args, **kwargs)
         return _httpx_post_original(*args, **kwargs)
 
-    # Replace the top-level post function with our compatibility wrapper.
     httpx.post = _httpx_post_compat
 except Exception:
-    # If httpx isn't installed or monkeypatching fails for any reason, don't
-    # prevent the module from loading; the downstream import may still fail
-    # at runtime, but we preserve behavior for test environments.
+    # Keep this module importable if the optional compatibility hook is absent.
     pass
 
-# Import VideosSearch after the httpx monkeypatch so the patched function
-# will be used by the third-party package during synchronous requests.
 from youtubesearchpython import VideosSearch
 
 logger = logging.getLogger(__name__)
@@ -65,12 +48,9 @@ def _http_url(value):
     return value.strip()
 
 
-# Network defaults
 DEFAULT_TIMEOUT = 5
 
-# wikipedia 1.4.0 does not expose a timeout parameter. Its request path
-# uses the module-level requests object, so add a local adapter that
-# forwards the existing bounded timeout to the underlying HTTP call.
+# wikipedia 1.4.0 lacks a timeout parameter, so adapt its requests call.
 from wikipedia import wikipedia as _wikipedia_client
 
 class _WikipediaRequestAdapter:
@@ -81,8 +61,6 @@ class _WikipediaRequestAdapter:
 _wikipedia_client.requests = _WikipediaRequestAdapter()
 _wikipedia_requests = _wikipedia_client.requests
 
-# Use a session with a retry strategy for external HTTP calls to improve
-# resilience and performance (connection pooling).
 _session: Session = requests.Session()
 retry_strategy = Retry(
     total=2, backoff_factor=0.3, status_forcelist=[429, 500, 502, 503, 504]
@@ -104,16 +82,17 @@ def search_youtube(query: str, limit: int = 10) -> List[Dict[str, Any]]:
         logger.debug("search_youtube called with non-str query: %r", query)
         return []
 
-    q = query.strip()
-    if not q:
+    normalized_query = query.strip()
+    if not normalized_query:
         return []
 
     try:
-        video_search = VideosSearch(q, limit=limit, timeout=DEFAULT_TIMEOUT)
+        video_search = VideosSearch(
+            normalized_query, limit=limit, timeout=DEFAULT_TIMEOUT
+        )
         results: List[Dict[str, Any]] = []
         raw_results = video_search.result().get("result", [])
         for item in raw_results:
-            # Defensive extraction with sensible defaults
             title = item.get("title")
             duration = item.get("duration")
             thumbnails = item.get("thumbnails") or []
@@ -122,13 +101,13 @@ def search_youtube(query: str, limit: int = 10) -> List[Dict[str, Any]]:
             link = item.get("link")
             views = (item.get("viewCount") or {}).get("short")
             published = item.get("publishedTime")
-            desc = "".join(
+            description = "".join(
                 s.get("text", "") for s in (item.get("descriptionSnippet") or [])
             )
 
             results.append(
                 {
-                    "input": q,
+                    "input": normalized_query,
                     "title": title,
                     "duration": duration,
                     "thumbnail": thumbnail,
@@ -136,13 +115,13 @@ def search_youtube(query: str, limit: int = 10) -> List[Dict[str, Any]]:
                     "link": link,
                     "views": views,
                     "published": published,
-                    "description": desc,
+                    "description": description,
                 }
             )
 
         return results
-    except Exception as exc:  # library may raise various runtime errors
-        logger.exception("YouTube search failed for %s: %s", q, exc)
+    except Exception as error:  # library may raise various runtime errors
+        logger.exception("YouTube search failed for %s: %s", normalized_query, error)
         return []
 
 
@@ -158,16 +137,15 @@ def search_books(
     if not isinstance(query, str):
         return []
 
-    q = query.strip()
-    if not q:
+    normalized_query = query.strip()
+    if not normalized_query:
         return []
 
-    url = f"https://www.googleapis.com/books/v1/volumes?q={q}"
+    url = f"https://www.googleapis.com/books/v1/volumes?q={normalized_query}"
     try:
-        # Use requests.get so tests that patch `requests.get` are honored
-        r = requests.get(url, timeout=timeout)
-        r.raise_for_status()
-        payload = r.json()
+        response = requests.get(url, timeout=timeout)
+        response.raise_for_status()
+        payload = response.json()
         items = payload.get("items", [])
         results: List[Dict[str, Any]] = []
         for item in items[:limit]:
@@ -185,8 +163,8 @@ def search_books(
                 }
             )
         return results
-    except (requests.RequestException, ValueError) as exc:
-        logger.exception("Books lookup failed for %s: %s", q, exc)
+    except (requests.RequestException, ValueError) as error:
+        logger.exception("Books lookup failed for %s: %s", normalized_query, error)
         return []
 
 
@@ -196,34 +174,30 @@ def lookup_dictionary(word: str, timeout: int = DEFAULT_TIMEOUT) -> Dict[str, An
     if not isinstance(word, str):
         return {}
 
-    w = word.strip()
-    if not w:
+    normalized_word = word.strip()
+    if not normalized_word:
         return {}
 
-    url = f"https://api.dictionaryapi.dev/api/v2/entries/en_US/{w}"
+    url = f"https://api.dictionaryapi.dev/api/v2/entries/en_US/{normalized_word}"
     try:
-        # Use requests.get so tests that patch `requests.get` are honored
-        r = requests.get(url, timeout=timeout)
-        r.raise_for_status()
-        data = r.json()
-        if not data:
+        response = requests.get(url, timeout=timeout)
+        response.raise_for_status()
+        entries = response.json()
+        if not entries:
             return {}
-        first = data[0]
-        phonetics = (first.get("phonetics") or [{}])[0].get("text")
-        audio = (first.get("phonetics") or [{}])[0].get("audio")
-        meaning = (first.get("meanings") or [{}])[0]
-        definition = (meaning.get("definitions") or [{}])[0].get("definition")
-        example = (meaning.get("definitions") or [{}])[0].get("example")
-        synonyms = (meaning.get("definitions") or [{}])[0].get("synonyms")
+        first_entry = entries[0]
+        first_phonetic = (first_entry.get("phonetics") or [{}])[0]
+        first_meaning = (first_entry.get("meanings") or [{}])[0]
+        first_definition = (first_meaning.get("definitions") or [{}])[0]
         return {
-            "phonetics": phonetics,
-            "audio": audio,
-            "definition": definition,
-            "example": example,
-            "synonyms": synonyms,
+            "phonetics": first_phonetic.get("text"),
+            "audio": first_phonetic.get("audio"),
+            "definition": first_definition.get("definition"),
+            "example": first_definition.get("example"),
+            "synonyms": first_definition.get("synonyms"),
         }
-    except (requests.RequestException, ValueError) as exc:
-        logger.exception("Dictionary lookup failed for %s: %s", w, exc)
+    except (requests.RequestException, ValueError) as error:
+        logger.exception("Dictionary lookup failed for %s: %s", normalized_word, error)
         return {}
 
 
@@ -233,22 +207,21 @@ def lookup_wikipedia(term: str) -> Dict[str, Optional[str]]:
     if not isinstance(term, str):
         return {"title": None, "link": None, "details": None}
 
-    t = term.strip()
-    if not t:
+    normalized_term = term.strip()
+    if not normalized_term:
         return {"title": None, "link": None, "details": None}
 
     try:
-        # Prefer getting the page object (tests patch wikipedia.page)
-        page = wikipedia.page(t)
+        page = wikipedia.page(normalized_term)
         return {"title": page.title, "link": page.url, "details": page.summary}
     except (
         wikipedia.exceptions.DisambiguationError,
         wikipedia.exceptions.PageError,
     ) as exc:
-        logger.info("Wikipedia lookup yielded no exact page for %s: %s", t, exc)
+        logger.info("Wikipedia lookup yielded no exact page for %s: %s", normalized_term, exc)
         return {"title": None, "link": None, "details": None}
     except Exception as exc:
-        logger.exception("Wikipedia lookup failed for %s: %s", t, exc)
+        logger.exception("Wikipedia lookup failed for %s: %s", normalized_term, exc)
         return {"title": None, "link": None, "details": None}
 
 
@@ -333,15 +306,15 @@ def convert_length(value: int, frm: str, to: str) -> Optional[str]:
     Inputs are validated and non-integer values are rejected.
     """
     try:
-        iv = int(value)
+        integer_value = int(value)
     except (TypeError, ValueError):
         logger.debug("convert_length received non-int value: %r", value)
         return None
 
     if frm == "yard" and to == "foot":
-        return f"{iv} yard = {iv * 3} foot"
+        return f"{integer_value} yard = {integer_value * 3} foot"
     if frm == "foot" and to == "yard":
-        return f"{iv} foot = {iv / 3} yard"
+        return f"{integer_value} foot = {integer_value / 3} yard"
     return None
 
 
@@ -349,13 +322,13 @@ def convert_length(value: int, frm: str, to: str) -> Optional[str]:
 def convert_mass(value: int, frm: str, to: str) -> Optional[str]:
     """Convert mass between pound and kilogram. Returns string or None."""
     try:
-        iv = int(value)
+        integer_value = int(value)
     except (TypeError, ValueError):
         logger.debug("convert_mass received non-int value: %r", value)
         return None
 
     if frm == "pound" and to == "kilogram":
-        return f"{iv} pound = {iv * 0.453592} kilogram"
+        return f"{integer_value} pound = {integer_value * 0.453592} kilogram"
     if frm == "kilogram" and to == "pound":
-        return f"{iv} kilogram = {iv * 2.20462} pound"
+        return f"{integer_value} kilogram = {integer_value * 2.20462} pound"
     return None

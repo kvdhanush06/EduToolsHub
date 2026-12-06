@@ -36,15 +36,15 @@ def consume_ai_request(user_id, remote_addr, now=None):
     now = (now or timezone.now()).astimezone(datetime_timezone.utc)
     minute_start = now.replace(second=0, microsecond=0)
     day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    ip = (remote_addr or "unknown").strip()[:128] or "unknown"
+    ip_address = (remote_addr or "unknown").strip()[:128] or "unknown"
     buckets = [
         (f"user:{user_id}", "minute", minute_start,
          getattr(settings, "AI_USER_REQUESTS_PER_MINUTE", 3)),
         (f"user:{user_id}", "day", day_start,
          getattr(settings, "AI_USER_REQUESTS_PER_DAY", 20)),
-        (f"ip:{ip}", "minute", minute_start,
+        (f"ip:{ip_address}", "minute", minute_start,
          getattr(settings, "AI_IP_REQUESTS_PER_MINUTE", 10)),
-        (f"ip:{ip}", "day", day_start,
+        (f"ip:{ip_address}", "day", day_start,
          getattr(settings, "AI_IP_REQUESTS_PER_DAY", 100)),
     ]
     allowed = True

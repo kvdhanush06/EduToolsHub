@@ -10,23 +10,23 @@
         <h2 class="h4" id="suggested-study-title">Suggested sessions</h2>
         {% if suggestions %}
             <div class="list-group">
-            {% for item in suggestions %}
+            {% for suggestion in suggestions %}
                 <article class="list-group-item">
-                    <h3 class="h5 mb-1">{{ item.title }}</h3>
+                    <h3 class="h5 mb-1">{{ suggestion.title }}</h3>
                     <p class="mb-2">
-                        {% if item.kind == "task" %}Task{% else %}Assignment{% endif %}
-                        · <time datetime="{{ item.starts_at|date:'c' }}">{{ item.starts_at|date:"D, M j, g:i A" }}</time>
-                        – <time datetime="{{ item.ends_at|date:'c' }}">{{ item.ends_at|date:"g:i A" }}</time>
-                        · {{ item.minutes }} minutes
+                        {% if suggestion.kind == "task" %}Task{% else %}Assignment{% endif %}
+                        · <time datetime="{{ suggestion.starts_at|date:'c' }}">{{ suggestion.starts_at|date:"D, M j, g:i A" }}</time>
+                        – <time datetime="{{ suggestion.ends_at|date:'c' }}">{{ suggestion.ends_at|date:"g:i A" }}</time>
+                        · {{ suggestion.minutes }} minutes
                     </p>
-                    <p class="small text-muted mb-2">{{ item.reason }}. The duration is based on the effort estimate already saved for this item.</p>
+                    <p class="small text-muted mb-2">{{ suggestion.reason }}. The duration is based on the effort estimate already saved for this item.</p>
                     <div class="d-flex flex-wrap gap-2">
                         <form method="post" action="{% url 'study-plan-accept' %}">
-                            {% csrf_token %}<input type="hidden" name="suggestion" value="{{ item.token }}">
+                            {% csrf_token %}<input type="hidden" name="suggestion" value="{{ suggestion.token }}">
                             <button class="btn btn-sm btn-primary" type="submit">Add to calendar</button>
                         </form>
                         <form method="post" action="{% url 'study-plan-reject' %}">
-                            {% csrf_token %}<input type="hidden" name="suggestion" value="{{ item.token }}">
+                            {% csrf_token %}<input type="hidden" name="suggestion" value="{{ suggestion.token }}">
                             <button class="btn btn-sm btn-outline-secondary" type="submit">Dismiss suggestion</button>
                         </form>
                     </div>
@@ -71,8 +71,8 @@
         <h2 class="h4" id="unscheduled-study-title">Work that needs a plan adjustment</h2>
         <p>The available hours could not fit all remaining estimated effort before these deadlines. Suggestions are not treated as complete until the whole estimate fits.</p>
         <ul>
-        {% for item in unscheduled %}
-            <li>{{ item.title }}{% if item.kind == "task" %} (task){% else %} (assignment){% endif %}: about {{ item.minutes }} minutes remain unscheduled before {{ item.due_at|date:"D, M j, g:i A" }}.</li>
+        {% for work_item in unscheduled %}
+            <li>{{ work_item.title }}{% if work_item.kind == "task" %} (task){% else %} (assignment){% endif %}: about {{ work_item.minutes }} minutes remain unscheduled before {{ work_item.due_at|date:"D, M j, g:i A" }}.</li>
         {% endfor %}
         </ul>
         <p>Review the effort estimate, deadline, or preferred study hours, then reload this page to recalculate.</p>

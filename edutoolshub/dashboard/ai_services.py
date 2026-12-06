@@ -85,11 +85,19 @@ def parse_note_cited_output(output, context_text):
         quote = citation["quote"]
         if not isinstance(quote, str) or not quote.strip() or len(quote) > MAX_CITATION_QUOTE_CHARS:
             raise ValueError("The provider returned invalid cited-answer data.")
-        offset = context_text.find(quote)
-        if offset < 0 or context_text.find(quote, offset + 1) >= 0:
+        quote_start = context_text.find(quote)
+        if quote_start < 0 or context_text.find(quote, quote_start + 1) >= 0:
             raise ValueError("The provider returned invalid cited-answer data.")
-        paragraphs = [part for part in re.split(r"\n\s*\n", context_text) if part.strip()]
-        paragraph_numbers = [number for number, paragraph in enumerate(paragraphs, start=1) if quote in paragraph]
+        paragraphs = [
+            paragraph
+            for paragraph in re.split(r"\n\s*\n", context_text)
+            if paragraph.strip()
+        ]
+        paragraph_numbers = [
+            number
+            for number, paragraph in enumerate(paragraphs, start=1)
+            if quote in paragraph
+        ]
         if len(paragraph_numbers) != 1:
             raise ValueError("The provider returned invalid cited-answer data.")
         location = f"Paragraph {paragraph_numbers[0]}"

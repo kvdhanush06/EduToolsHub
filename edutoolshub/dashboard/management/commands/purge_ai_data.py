@@ -10,8 +10,9 @@ class Command(BaseCommand):
     help = "Purge hashed AI request counters older than two days and tutor data older than 30 days."
 
     def handle(self, *args, **options):
-        buckets = purge_expired_ai_request_buckets()
-        jobs = purge_expired_ai_study_jobs()
+        expired_bucket_count = purge_expired_ai_request_buckets()
+        expired_job_count = purge_expired_ai_study_jobs()
         self.stdout.write(self.style.SUCCESS(
-            f"Deleted {buckets} expired AI request buckets and {jobs} expired tutor jobs."
+            f"Deleted {expired_bucket_count} expired AI request buckets and "
+            f"{expired_job_count} expired tutor jobs."
         ))

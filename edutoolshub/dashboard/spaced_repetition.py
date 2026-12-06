@@ -19,15 +19,15 @@ def parse_learning_steps(value):
         raise ValueError("Enter learning steps as comma-separated values like 1m, 10m.")
     if not value.strip():
         return ()
-    parts = [part.strip().lower() for part in value.split(",")]
-    if len(parts) > 6 or any(not part for part in parts):
+    step_values = [step.strip().lower() for step in value.split(",")]
+    if len(step_values) > 6 or any(not step for step in step_values):
         raise ValueError("Enter up to six non-empty learning steps.")
     steps = []
-    for part in parts:
-        match = re.fullmatch(r"([1-9][0-9]{0,3})(m|h|d)", part)
-        if not match:
+    for step_value in step_values:
+        step_match = re.fullmatch(r"([1-9][0-9]{0,3})(m|h|d)", step_value)
+        if not step_match:
             raise ValueError("Use positive minute, hour, or day values such as 1m, 10m, or 1d.")
-        amount, unit = int(match.group(1)), match.group(2)
+        amount, unit = int(step_match.group(1)), step_match.group(2)
         duration = timedelta(**{
             "m": {"minutes": amount}, "h": {"hours": amount}, "d": {"days": amount}
         }[unit])
@@ -63,9 +63,11 @@ def next_fsrs_schedule(card, rating, preferences, reviewed_at=None, history=()):
             card_id=card.pk,
             due=card.created_at.astimezone(datetime_timezone.utc),
         )
-        start_at = card.fsrs_history_start_at
+        history_start = card.fsrs_history_start_at
         for review in history:
-            if review.rating not in RATINGS or (start_at and review.reviewed_at < start_at):
+            if review.rating not in RATINGS or (
+                history_start and review.reviewed_at < history_start
+            ):
                 continue
             fsrs_card, _ = scheduler.review_card(
                 fsrs_card,

@@ -35,39 +35,39 @@ def build_study_plan(
         for event in events:
             blocked.extend(
                 (start.astimezone(zone), end.astimezone(zone))
-                for _event, start, end in event_occurrences(event, now, range_end)
+                for _source_event, start, end in event_occurrences(event, now, range_end)
             )
 
     candidates = []
-    for item in tasks:
-        if item.due is not None:
+    for task in tasks:
+        if task.due is not None:
             already_planned = sum(
                 event.planned_minutes for event in events
-                if getattr(event, "planned_task_id", None) == item.pk
+                if getattr(event, "planned_task_id", None) == task.pk
             )
             candidates.append((
-                item.due, item.priority, item.mastery_rating or 6,
-                "task", item, already_planned,
+                task.due, task.priority, task.mastery_rating or 6,
+                "task", task, already_planned,
             ))
-    for item in assignments:
+    for assignment in assignments:
         already_planned = sum(
             event.planned_minutes for event in events
-            if getattr(event, "planned_homework_id", None) == item.pk
+            if getattr(event, "planned_homework_id", None) == assignment.pk
         )
         candidates.append((
-            item.due, item.priority, item.mastery_rating or 6,
-            "assignment", item, already_planned,
+            assignment.due, assignment.priority, assignment.mastery_rating or 6,
+            "assignment", assignment, already_planned,
         ))
     candidates.sort(key=lambda entry: (entry[0], entry[1], entry[2], entry[3], entry[4].pk))
 
     plan = []
-    for due_at, priority, mastery_rating, kind, item, already_planned in candidates:
+    for due_at, priority, mastery_rating, item_kind, work_item, already_planned in candidates:
         deadline = due_at.astimezone(zone)
         schedule_by = deadline - timedelta(hours=12)
-        effort = max(0, int(item.estimated_minutes or 0) - already_planned)
+        effort = max(0, int(work_item.estimated_minutes or 0) - already_planned)
         if effort <= 0 or schedule_by <= now:
             continue
-        item_slots = []
+        suggested_slots = []
         remaining = effort
         for offset in range(horizon_days + 1):
             if remaining <= 0:
@@ -116,17 +116,17 @@ def build_study_plan(
                     cursor = next_start if next_start < day_end else day_end
                     continue
                 confidence = (
-                    f"self-rated confidence {item.mastery_rating}/5"
-                    if 1 <= item.mastery_rating <= 5 else "confidence not rated"
+                    f"self-rated confidence {work_item.mastery_rating}/5"
+                    if 1 <= work_item.mastery_rating <= 5 else "confidence not rated"
                 )
                 reason = (
                     f"Due {deadline.strftime('%b')} {deadline.day} · priority {priority}; "
                     f"{confidence}; estimated effort {effort} min with a 12-hour buffer"
                 )
                 slot = {
-                    "kind": kind,
-                    "item_id": item.pk,
-                    "title": item.title,
+                    "kind": item_kind,
+                    "item_id": work_item.pk,
+                    "title": work_item.title,
                     "due_at": due_at,
                     "minutes": duration,
                     "starts_at": safe_start,
@@ -136,22 +136,24 @@ def build_study_plan(
                 # Identify a suggestion by its source, local day, and sequence.
                 # Exact wall-clock values include the current second for today's
                 # first slot, which made a dismiss/accept token go stale on reload.
-                key_source = (
-                    f"{item.user_id}:{kind}:{item.pk}:{safe_start.date().isoformat()}:"
-                    f"{len(item_slots)}"
+                suggestion_key_source = (
+                    f"{work_item.user_id}:{item_kind}:{work_item.pk}:"
+                    f"{safe_start.date().isoformat()}:{len(suggested_slots)}"
                 )
-                slot["study_plan_key"] = hashlib.sha256(key_source.encode("utf-8")).hexdigest()
-                item_slots.append(slot)
+                slot["study_plan_key"] = hashlib.sha256(
+                    suggestion_key_source.encode("utf-8")
+                ).hexdigest()
+                suggested_slots.append(slot)
                 blocked.append((safe_start, safe_end))
                 day_blocks.append((safe_start, safe_end))
                 day_blocks.sort()
                 remaining -= duration
                 cursor = safe_end
         if remaining == 0:
-            plan.extend(item_slots)
+            plan.extend(suggested_slots)
         else:
             # Partial plans can mislead users into thinking the deadline is covered.
             # Keep this item unscheduled and release its tentative slots for others.
-            for slot in item_slots:
+            for slot in suggested_slots:
                 blocked.remove((slot["starts_at"], slot["ends_at"]))
     return sorted(plan, key=lambda slot: (slot["starts_at"], slot["due_at"], slot["item_id"], slot["kind"]))

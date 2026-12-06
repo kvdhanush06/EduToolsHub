@@ -18,17 +18,19 @@ def page_window(context, radius=2):
     if page_obj is None:
         return []
 
-    current = page_obj.number
-    last = page_obj.paginator.num_pages
-    window = [
-        number if number in {1, last} or abs(number - current) <= radius else None
-        for number in range(1, last + 1)
+    current_page = page_obj.number
+    final_page = page_obj.paginator.num_pages
+    visible_pages = [
+        page_number
+        if page_number in {1, final_page} or abs(page_number - current_page) <= radius
+        else None
+        for page_number in range(1, final_page + 1)
     ]
-    collapsed = []
-    for number in window:
-        if number is None and collapsed and collapsed[-1] is None:
+    page_items = []
+    for page_number in visible_pages:
+        if page_number is None and page_items and page_items[-1] is None:
             continue
-        collapsed.append(number)
-    if collapsed and collapsed[-1] is None:
-        collapsed.pop()
-    return collapsed
+        page_items.append(page_number)
+    if page_items and page_items[-1] is None:
+        page_items.pop()
+    return page_items

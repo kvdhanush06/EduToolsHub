@@ -47,30 +47,42 @@ def fuzzy_search(queryset, query, field_lookups, ordering, limit=10, candidate_l
     if not tokens or any(len(token) < 4 for token in tokens):
         return []
 
-    candidates = list(queryset.order_by(*ordering).values("pk", *field_lookups)[:candidate_limit])
-    scored = []
-    for row in candidates:
-        words = set()
+    candidate_rows = list(
+        queryset.order_by(*ordering).values("pk", *field_lookups)[:candidate_limit]
+    )
+    matching_candidates = []
+    for row in candidate_rows:
+        candidate_words = set()
         for field in field_lookups:
             value = row.get(field)
             if isinstance(value, (list, tuple)):
                 value = " ".join(str(part) for part in value)
-            words.update(
+            candidate_words.update(
                 word for word in TOKEN_PATTERN.split(str(value or "").casefold()[:2000])
                 if len(word) >= 4
             )
-        token_scores = []
+        similarity_scores = []
         for token in tokens:
-            best = max((SequenceMatcher(None, token, word).ratio() for word in words), default=0)
-            if best < 0.78:
+            best_similarity = max(
+                (SequenceMatcher(None, token, word).ratio() for word in candidate_words),
+                default=0,
+            )
+            if best_similarity < 0.78:
                 break
-            token_scores.append(best)
-        if len(token_scores) == len(tokens):
-            scored.append((sum(token_scores) / len(tokens), row["pk"]))
+            similarity_scores.append(best_similarity)
+        if len(similarity_scores) == len(tokens):
+            matching_candidates.append((sum(similarity_scores) / len(tokens), row["pk"]))
 
-    scored.sort(key=lambda result: (-result[0], result[1]))
-    selected = scored[:limit]
-    if not selected:
+    matching_candidates.sort(key=lambda result: (-result[0], result[1]))
+    selected_matches = matching_candidates[:limit]
+    if not selected_matches:
         return []
-    by_pk = {item.pk: item for item in queryset.filter(pk__in=[pk for _, pk in selected])}
-    return [by_pk[pk] for _, pk in selected if pk in by_pk]
+    selected_ids = [primary_key for _, primary_key in selected_matches]
+    objects_by_id = {
+        item.pk: item for item in queryset.filter(pk__in=selected_ids)
+    }
+    return [
+        objects_by_id[primary_key]
+        for _, primary_key in selected_matches
+        if primary_key in objects_by_id
+    ]

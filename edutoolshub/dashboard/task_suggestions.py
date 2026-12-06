@@ -9,15 +9,15 @@ from .models import Todo, TodoDependency
 def next_task_for(user, now=None):
     """Return the top unblocked task for the user, using urgency then priority."""
     now = now or timezone.now()
-    open_dependency = TodoDependency.objects.filter(
+    unfinished_prerequisite = TodoDependency.objects.filter(
         todo_id=OuterRef("pk"), prerequisite__is_finished=False
     )
     return (
         Todo.objects.filter(
             user=user, is_archived=False, is_finished=False
         )
-        .annotate(has_open_dependency=Exists(open_dependency))
-        .filter(has_open_dependency=False)
+        .annotate(has_unfinished_prerequisite=Exists(unfinished_prerequisite))
+        .filter(has_unfinished_prerequisite=False)
         .annotate(
             urgency=Case(
                 When(due__lt=now, then=Value(0)),

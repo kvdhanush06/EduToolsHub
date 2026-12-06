@@ -1,13 +1,13 @@
-import calendar as month_calendar
 import copy
 import hashlib
-from datetime import date, datetime, time, timedelta, timezone as datetime_timezone
-from decimal import Decimal
 import json
 import logging
 import tempfile
 import uuid
 import zipfile
+import calendar as month_calendar
+from datetime import date, datetime, time, timedelta, timezone as datetime_timezone
+from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -31,38 +31,108 @@ from django.utils import timezone
 from django.views import generic
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .forms import (AIFlashcardApprovalForm, AIQuestionForm, CalendarEventRescheduleForm, CalendarImportForm, ConversationLengthForm, ConversationMassForm, DashboardCustomizationForm, FlashcardForm, FlashcardRescheduleForm, GeneratedFlashcardDeleteForm, HomeworkAttachmentForm, NoteAttachmentForm, NoteFolderForm, PracticeQuizForm,
-                    AccountDeletionForm, CalendarEventForm, ConversionForm, DashboardForm, HomeWorkForm,
-                    HomeworkStepForm, NotesForm, StudyGoalForm, StudySessionForm,
-                    OnboardingForm, ToDoForm, TodoDependencyForm, TodoSubtaskForm,
-                    UserPreferencesForm, UserRegistrationForm)
-from .models import AIStudyJob, CalendarEvent, DataImportConfirmation, Flashcard, FlashcardReview, HomeWork, HomeworkAttachment, HomeworkStep, NoteAttachment, NoteFolder, NoteLink, Notes, NoteRevision, Notification, PracticeQuestion, PracticeQuiz, QuizAttempt, SavedResource, StudyGoal, StudySession, Todo, TodoDependency, TodoSubtask, UserPreferences
-from .markdown_service import render_markdown
 from .calendar_recurrence import event_occurrences, reschedule_event_series
+from .ai_services import ai_provider_is_configured
+from .ai_rate_limits import consume_ai_request
 from .flashcard_code import fenced_code_content
 from .flashcard_cloze import cloze_prompt, has_cloze_markup
-from .ics_import import MAX_ICS_BYTES, parse_ics_events
-from .search_query import filter_all_tokens, fuzzy_search
-from .services import (convert_length, convert_mass, lookup_dictionary,
-                       lookup_wikipedia, search_all_resources, search_books,
-                       search_youtube)
-from .task_recurrence import next_due_datetime
-from .spaced_repetition import (
-    FSRS_SCHEDULER_VERSION, SCHEDULER_VERSION, next_fsrs_schedule, next_schedule,
+from .forms import (
+    AIFlashcardApprovalForm,
+    AIQuestionForm,
+    AccountDeletionForm,
+    CalendarEventForm,
+    CalendarEventRescheduleForm,
+    CalendarImportForm,
+    ConversationLengthForm,
+    ConversationMassForm,
+    ConversionForm,
+    DashboardCustomizationForm,
+    DashboardForm,
+    FlashcardForm,
+    FlashcardRescheduleForm,
+    GeneratedFlashcardDeleteForm,
+    HomeWorkForm,
+    HomeworkAttachmentForm,
+    HomeworkStepForm,
+    NoteAttachmentForm,
+    NoteFolderForm,
+    NotesForm,
+    OnboardingForm,
+    PracticeQuizForm,
+    StudyGoalForm,
+    StudySessionForm,
+    ToDoForm,
+    TodoDependencyForm,
+    TodoSubtaskForm,
+    UserPreferencesForm,
+    UserRegistrationForm,
 )
-from .task_dependencies import create_task_dependency
-from .task_suggestions import next_task_for, task_suggestion_reason
+from .ics_import import MAX_ICS_BYTES, parse_ics_events
+from .markdown_service import render_markdown
+from .models import (
+    AIStudyJob,
+    CalendarEvent,
+    DataImportConfirmation,
+    Flashcard,
+    FlashcardReview,
+    HomeWork,
+    HomeworkAttachment,
+    HomeworkStep,
+    NoteAttachment,
+    NoteFolder,
+    NoteLink,
+    Notes,
+    NoteRevision,
+    Notification,
+    PracticeQuestion,
+    PracticeQuiz,
+    QuizAttempt,
+    SavedResource,
+    StudyGoal,
+    StudySession,
+    Todo,
+    TodoDependency,
+    TodoSubtask,
+    UserPreferences,
+)
+from .search_query import filter_all_tokens, fuzzy_search
+from .services import (
+    convert_length,
+    convert_mass,
+    lookup_dictionary,
+    lookup_wikipedia,
+    search_all_resources,
+    search_books,
+    search_youtube,
+)
+from .spaced_repetition import (
+    FSRS_SCHEDULER_VERSION,
+    SCHEDULER_VERSION,
+    next_fsrs_schedule,
+    next_schedule,
+)
 from .study_planner import build_study_plan
-from .ai_rate_limits import consume_ai_request
-from .ai_services import ai_provider_is_configured
+from .task_dependencies import create_task_dependency
+from .task_recurrence import next_due_datetime
+from .task_suggestions import next_task_for, task_suggestion_reason
 from .templatetags.resource_tags import external_url
 
 
 LIST_PAGE_SIZE = 20
+FLASHCARD_REVIEW_QUEUE_LIMIT = 50
 MAX_ACCOUNT_ARCHIVE_BYTES = 100 * 1024 * 1024
 MAX_ACCOUNT_ARCHIVE_MEMBERS = 1000
 MAX_ACCOUNT_ARCHIVE_RECORDS = 50000
 logger = logging.getLogger(__name__)
+
+
+def _safe_attachment_filename(filename):
+    basename = Path(filename).name
+    safe_characters = (
+        character if character >= " " and character not in "\x7f\\/" else "_"
+        for character in basename
+    )
+    return "".join(safe_characters)[:255]
 
 
 @require_GET
@@ -177,10 +247,10 @@ def _page(request, queryset):
     return Paginator(queryset, LIST_PAGE_SIZE).get_page(request.GET.get("page"))
 
 
-def _requested_completion_state(request, item):
+def _requested_completion_state(request, task_or_homework):
     """Return the explicit target state, or legacy toggle when omitted."""
     if "is_finished" not in request.POST:
-        return not bool(item.is_finished)
+        return not bool(task_or_homework.is_finished)
     value = request.POST.get("is_finished")
     if value not in {"0", "1"}:
         return None
@@ -209,8 +279,10 @@ def home(request):
         workload_dates = [today + timedelta(days=offset) for offset in range(7)]
         workload_end = workload_dates[-1]
         current_timezone = timezone.get_current_timezone()
-        current_week_start = today - timedelta(days=today.weekday())
-        trend_week_starts = [current_week_start - timedelta(weeks=offset) for offset in range(3, -1, -1)]
+        trend_week_starts = [
+            week_start - timedelta(weeks=offset)
+            for offset in range(3, -1, -1)
+        ]
         trend_start = timezone.make_aware(
             datetime.combine(trend_week_starts[0], time.min), current_timezone,
         )
@@ -540,11 +612,7 @@ def upload_note_attachment(request, pk):
             messages.error(request, str(error))
         return redirect("notes-detail", pk=note.pk)
     upload = form.cleaned_data["file"]
-    original_name = Path(upload.name).name
-    original_name = "".join(
-        character if character >= " " and character not in "\x7f\\/" else "_"
-        for character in original_name
-    )[:255]
+    original_name = _safe_attachment_filename(upload.name)
     attachment = NoteAttachment(
         note=note, file=upload, original_name=original_name,
         content_type=form.cleaned_data["content_type"], size=upload.size,
@@ -559,10 +627,7 @@ def download_note_attachment(request, pk):
     attachment = get_object_or_404(
         NoteAttachment.objects.select_related("note"), pk=pk, note__user=request.user
     )
-    safe_name = "".join(
-        character if character >= " " and character not in "\x7f\\/" else "_"
-        for character in Path(attachment.original_name).name
-    )[:255] or "attachment"
+    safe_name = _safe_attachment_filename(attachment.original_name) or "attachment"
     response = FileResponse(
         attachment.file.open("rb"), as_attachment=True, filename=safe_name,
         content_type=attachment.content_type,
@@ -733,12 +798,12 @@ def homework(request):
     if request.method == "POST":
         form = HomeWorkForm(request.POST)
         if form.is_valid():
-            hw = form.save(commit=False)
-            hw.user = request.user
+            homework_item = form.save(commit=False)
+            homework_item.user = request.user
             with transaction.atomic():
-                hw.save()
-                if hw.is_finished:
-                    _ensure_homework_successor(hw)
+                homework_item.save()
+                if homework_item.is_finished:
+                    _ensure_homework_successor(homework_item)
             messages.success(request, "Homework added successfully")
             return redirect("homework")
         else:
@@ -971,8 +1036,8 @@ def bulk_homework(request):
 @login_required
 @require_POST
 def delete_homework(request, pk=None):
-    hw = get_object_or_404(HomeWork, id=pk, user=request.user)
-    hw.delete()
+    homework_item = get_object_or_404(HomeWork, id=pk, user=request.user)
+    homework_item.delete()
     return redirect("homework")
 
 
@@ -1009,8 +1074,8 @@ def youtube(request):
         form = DashboardForm(request.POST)
         if form.is_valid():
             text = form.cleaned_data.get("text", "")
-            result_list = search_youtube(text, limit=10)
-            context = {"form": form, "results": result_list}
+            results = search_youtube(text, limit=10)
+            context = {"form": form, "results": results}
             return render(request, "dashboard/youtube.html", context)
         messages.error(request, "Please enter a search term.")
     else:
@@ -1606,8 +1671,8 @@ def books(request):
         form = DashboardForm(request.POST)
         if form.is_valid():
             text = form.cleaned_data.get("text", "")
-            result_list = search_books(text, limit=10)
-            context = {"form": form, "results": result_list}
+            results = search_books(text, limit=10)
+            context = {"form": form, "results": results}
             return render(request, "dashboard/books.html", context)
         messages.error(request, "Please enter a search term.")
     else:
@@ -1788,24 +1853,28 @@ def conversion(request):
                 measurement_form = ConversationLengthForm(request.POST)
                 context = {"form": form, "m_form": measurement_form, "input": True}
                 if measurement_form.is_valid():
-                    inp = measurement_form.cleaned_data.get("input")
-                    first = measurement_form.cleaned_data.get("measure1")
-                    second = measurement_form.cleaned_data.get("measure2")
+                    input_value = measurement_form.cleaned_data.get("input")
+                    source_unit = measurement_form.cleaned_data.get("measure1")
+                    target_unit = measurement_form.cleaned_data.get("measure2")
                     answer = ""
-                    if inp is not None:
-                        converted = convert_length(inp, first, second)
+                    if input_value is not None:
+                        converted = convert_length(
+                            input_value, source_unit, target_unit
+                        )
                         answer = converted or ""
                     context["answer"] = answer
             elif measurement == "mass":
                 measurement_form = ConversationMassForm(request.POST)
                 context = {"form": form, "m_form": measurement_form, "input": True}
                 if measurement_form.is_valid():
-                    inp = measurement_form.cleaned_data.get("input")
-                    first = measurement_form.cleaned_data.get("measure1")
-                    second = measurement_form.cleaned_data.get("measure2")
+                    input_value = measurement_form.cleaned_data.get("input")
+                    source_unit = measurement_form.cleaned_data.get("measure1")
+                    target_unit = measurement_form.cleaned_data.get("measure2")
                     answer = ""
-                    if inp is not None:
-                        converted = convert_mass(inp, first, second)
+                    if input_value is not None:
+                        converted = convert_mass(
+                            input_value, source_unit, target_unit
+                        )
                         answer = converted or ""
                     context["answer"] = answer
             else:
@@ -1890,8 +1959,8 @@ def profile(request):
     homeworks = HomeWork.objects.filter(is_finished=False, user=request.user)
     todos = Todo.objects.filter(is_finished=False, user=request.user)
 
-    homework_done = True if len(homeworks) == 0 else False
-    todos_done = True if len(todos) == 0 else False
+    homework_done = not homeworks.exists()
+    todos_done = not todos.exists()
     preferences, _created = UserPreferences.objects.get_or_create(user=request.user)
     context = {
         "homeworks": homeworks,
@@ -1947,34 +2016,37 @@ def ai_tutor(request):
     provider_ready = ai_provider_is_configured()
     form = AIQuestionForm(request.POST or None, user=request.user)
     error = ""
-    status_code = 200
-    if request.method == "POST":
-        if not form.is_valid():
-            pass
-        elif not provider_ready:
+    response_status = 200
+    if request.method == "POST" and form.is_valid():
+        if not provider_ready:
             error = "The AI tutor is not available yet. Please try again later."
-            status_code = 503
-        elif not consume_ai_request(request.user.pk, request.META.get("REMOTE_ADDR", "")):
+            response_status = 503
+        elif not consume_ai_request(
+            request.user.pk, request.META.get("REMOTE_ADDR", "")
+        ):
             error = "The AI tutor is busy. Please wait before submitting another question."
-            status_code = 429
+            response_status = 429
         else:
+            source_note = form.cleaned_data["context_note"]
             job = AIStudyJob.objects.create(
-                user=request.user, question=form.cleaned_data["question"].strip(),
-                context_note=form.cleaned_data["context_note"],
-                context_title=(form.cleaned_data["context_note"].title[:200]
-                               if form.cleaned_data["context_note"] else ""),
-                context_text=(form.cleaned_data["context_note"].description[:12000]
-                              if form.cleaned_data["context_note"] else ""),
+                user=request.user,
+                question=form.cleaned_data["question"].strip(),
+                context_note=source_note,
+                context_title=source_note.title[:200] if source_note else "",
+                context_text=source_note.description[:12000] if source_note else "",
                 response_style=form.cleaned_data["response_style"],
             )
-            messages.info(request, "Your question is queued. Refresh its page after the worker processes it.")
+            messages.info(
+                request,
+                "Your question is queued. Refresh its page after the worker processes it.",
+            )
             return redirect("ai-tutor-job", pk=job.pk)
     return render(request, "dashboard/ai_tutor.html", {
         "form": form,
         "jobs": AIStudyJob.objects.filter(user=request.user).order_by("-created_at", "-pk")[:10],
         "provider_ready": provider_ready,
         "error": error,
-    }, status=status_code)
+    }, status=response_status)
 
 
 @login_required
@@ -2130,22 +2202,22 @@ def data_export(request):
         ],
         "notes": [
             {
-                "title": item.title,
-                "description": item.description,
-                "category": item.category,
-                "tags": item.tags,
-                "is_pinned": item.is_pinned,
-                "is_favorite": item.is_favorite,
-                "folder": item.folder.name if item.folder_id else None,
-                "is_archived": item.is_archived,
-                "linked_notes": [link.target.title for link in item.outgoing_links.all()],
+                "title": note.title,
+                "description": note.description,
+                "category": note.category,
+                "tags": note.tags,
+                "is_pinned": note.is_pinned,
+                "is_favorite": note.is_favorite,
+                "folder": note.folder.name if note.folder_id else None,
+                "is_archived": note.is_archived,
+                "linked_notes": [link.target.title for link in note.outgoing_links.all()],
                 "revisions": [
                     {"title": revision.title, "description": revision.description,
                      "category": revision.category, "tags": revision.tags,
                      "folder": revision.folder_name, "created_at": revision.created_at.isoformat()}
-                    for revision in item.revisions.all()
+                    for revision in note.revisions.all()
                 ],
-                "updated_at": item.updated_at.isoformat(),
+                "updated_at": note.updated_at.isoformat(),
                 "attachments": [
                     {
                         "original_name": attachment.original_name,
@@ -2153,28 +2225,28 @@ def data_export(request):
                         "size": attachment.size,
                         "created_at": attachment.created_at.isoformat(),
                     }
-                    for attachment in item.attachments.all()
+                    for attachment in note.attachments.all()
                 ],
             }
-            for item in notes
+            for note in notes
         ],
         "homework": [
             {
-                "subject": item.subject,
-                "course": item.course,
-                "title": item.title,
-                "description": item.description,
-                "notes": item.notes,
-                "due": item.due.isoformat(),
-                "recurrence": item.recurrence,
-                "priority": item.priority,
-                "estimated_minutes": item.estimated_minutes,
-                "mastery_rating": item.mastery_rating,
-                "is_finished": item.is_finished,
-                "is_archived": item.is_archived,
+                "subject": homework_item.subject,
+                "course": homework_item.course,
+                "title": homework_item.title,
+                "description": homework_item.description,
+                "notes": homework_item.notes,
+                "due": homework_item.due.isoformat(),
+                "recurrence": homework_item.recurrence,
+                "priority": homework_item.priority,
+                "estimated_minutes": homework_item.estimated_minutes,
+                "mastery_rating": homework_item.mastery_rating,
+                "is_finished": homework_item.is_finished,
+                "is_archived": homework_item.is_archived,
                 "requirements": [
                     {"title": step.title, "is_finished": step.is_finished, "position": step.position}
-                    for step in item.steps.all()
+                    for step in homework_item.steps.all()
                 ],
                 "attachments": [
                     {
@@ -2183,76 +2255,76 @@ def data_export(request):
                         "size": attachment.size,
                         "created_at": attachment.created_at.isoformat(),
                     }
-                    for attachment in item.attachments.all()
+                    for attachment in homework_item.attachments.all()
                 ],
             }
-            for item in homeworks
+            for homework_item in homeworks
         ],
         "tasks": [
             {
-                "title": item.title,
-                "description": item.description,
-                "notes": item.notes,
-                "category": item.category,
-                "tags": item.tags,
-                "due": item.due.isoformat() if item.due else None,
-                "recurrence": item.recurrence,
-                "priority": item.priority,
-                "estimated_minutes": item.estimated_minutes,
-                "mastery_rating": item.mastery_rating,
-                "is_finished": item.is_finished,
-                "is_archived": item.is_archived,
-                "status": item.status,
-                "position": item.position,
+                "title": task.title,
+                "description": task.description,
+                "notes": task.notes,
+                "category": task.category,
+                "tags": task.tags,
+                "due": task.due.isoformat() if task.due else None,
+                "recurrence": task.recurrence,
+                "priority": task.priority,
+                "estimated_minutes": task.estimated_minutes,
+                "mastery_rating": task.mastery_rating,
+                "is_finished": task.is_finished,
+                "is_archived": task.is_archived,
+                "status": task.status,
+                "position": task.position,
                 "subtasks": [
                     {"title": child.title, "is_finished": child.is_finished, "position": child.position}
-                    for child in item.subtasks.all()
+                    for child in task.subtasks.all()
                 ],
                 "prerequisites": [
                     dependency.prerequisite.title
-                    for dependency in item.dependencies.all()
+                    for dependency in task.dependencies.all()
                 ],
             }
-            for item in todos
+            for task in todos
         ],
         "study_sessions": [
             {
-                "subject": item.subject,
-                "notes": item.notes,
-                "started_at": item.started_at.isoformat(),
-                "ended_at": item.ended_at.isoformat() if item.ended_at else None,
-                "task": item.task.title if item.task_id else None,
+                "subject": session.subject,
+                "notes": session.notes,
+                "started_at": session.started_at.isoformat(),
+                "ended_at": session.ended_at.isoformat() if session.ended_at else None,
+                "task": session.task.title if session.task_id else None,
             }
-            for item in StudySession.objects.filter(user=user).select_related("task").order_by("pk")
+            for session in StudySession.objects.filter(user=user).select_related("task").order_by("pk")
         ],
         "saved_resources": [
             {
-                "provider": item.provider,
-                "title": item.title,
-                "url": item.url,
-                "description": item.description,
-                "collection": item.collection,
-                "is_favorite": item.is_favorite,
-                "created_at": item.created_at.isoformat(),
-                "last_accessed_at": item.last_accessed_at.isoformat()
-                if item.last_accessed_at else None,
+                "provider": resource.provider,
+                "title": resource.title,
+                "url": resource.url,
+                "description": resource.description,
+                "collection": resource.collection,
+                "is_favorite": resource.is_favorite,
+                "created_at": resource.created_at.isoformat(),
+                "last_accessed_at": resource.last_accessed_at.isoformat()
+                if resource.last_accessed_at else None,
             }
-            for item in SavedResource.objects.filter(user=user).order_by("pk")
+            for resource in SavedResource.objects.filter(user=user).order_by("pk")
         ],
         "calendar_events": [
             {
-                "title": item.title,
-                "description": item.description,
-                "category": item.category,
-                "starts_at": item.starts_at.isoformat(),
-                "ends_at": item.ends_at.isoformat(),
-                "is_all_day": item.is_all_day,
-                "recurrence": item.recurrence,
-                "planned_task": item.planned_task.title if item.planned_task_id else None,
-                "planned_assignment": item.planned_homework.title if item.planned_homework_id else None,
-                "planned_minutes": item.planned_minutes,
+                "title": event.title,
+                "description": event.description,
+                "category": event.category,
+                "starts_at": event.starts_at.isoformat(),
+                "ends_at": event.ends_at.isoformat(),
+                "is_all_day": event.is_all_day,
+                "recurrence": event.recurrence,
+                "planned_task": event.planned_task.title if event.planned_task_id else None,
+                "planned_assignment": event.planned_homework.title if event.planned_homework_id else None,
+                "planned_minutes": event.planned_minutes,
             }
-            for item in CalendarEvent.objects.filter(user=user)
+            for event in CalendarEvent.objects.filter(user=user)
             .select_related("planned_task", "planned_homework").order_by("pk")
         ],
         "study_goal": (
@@ -2295,27 +2367,27 @@ def data_export(request):
         ),
         "notifications": [
             {
-                "kind": item.kind,
-                "message": item.message,
-                "scheduled_for": item.scheduled_for.isoformat(),
-                "created_at": item.created_at.isoformat(),
-                "read_at": item.read_at.isoformat() if item.read_at else None,
+                "kind": notification.kind,
+                "message": notification.message,
+                "scheduled_for": notification.scheduled_for.isoformat(),
+                "created_at": notification.created_at.isoformat(),
+                "read_at": notification.read_at.isoformat() if notification.read_at else None,
             }
-            for item in Notification.objects.filter(user=user).order_by("pk")
+            for notification in Notification.objects.filter(user=user).order_by("pk")
         ],
         "ai_tutor_jobs": [
             {
-                "question": item.question,
-                "context_note_title": item.context_title,
-                "context_note_text": item.context_text,
-                "response_style": item.response_style,
-                "answer": item.answer,
-                "answer_citations": item.answer_citations,
-                "approved_draft_indices": item.approved_draft_indices,
-                "status": item.status,
-                "created_at": item.created_at.isoformat(),
+                "question": job.question,
+                "context_note_title": job.context_title,
+                "context_note_text": job.context_text,
+                "response_style": job.response_style,
+                "answer": job.answer,
+                "answer_citations": job.answer_citations,
+                "approved_draft_indices": job.approved_draft_indices,
+                "status": job.status,
+                "created_at": job.created_at.isoformat(),
             }
-            for item in AIStudyJob.objects.filter(user=user).order_by("created_at", "pk")
+            for job in AIStudyJob.objects.filter(user=user).order_by("created_at", "pk")
         ],
     }
     response = HttpResponse(
@@ -2720,29 +2792,37 @@ def _restore_account_records(user, records):
     return model_maps
 
 
-def _restore_account_attachments(user, archive_bytes, manifest, model_maps, created_files):
+def _restore_account_attachments(
+    archive_bytes, manifest, model_maps, created_files
+):
     with zipfile.ZipFile(BytesIO(archive_bytes)) as archive:
-        for item in manifest["attachments"]:
-            content = archive.read(item["path"])
-            upload = SimpleUploadedFile(item["original_name"], content)
-            form_class = NoteAttachmentForm
-            form = form_class(files={"file": upload})
+        for attachment_info in manifest["attachments"]:
+            content = archive.read(attachment_info["path"])
+            upload = SimpleUploadedFile(attachment_info["original_name"], content)
+            form = NoteAttachmentForm(files={"file": upload})
             if not form.is_valid():
                 raise ValueError("An attachment failed the private-file safety checks.")
-            parent_model = Notes if item["kind"] == "notes" else HomeWork
-            parent = model_maps[parent_model].get(item["parent_id"])
+            parent_model = Notes if attachment_info["kind"] == "notes" else HomeWork
+            parent = model_maps[parent_model].get(attachment_info["parent_id"])
             if parent is None:
                 raise ValueError("An attachment does not belong to an imported record.")
-            attachment_model = NoteAttachment if item["kind"] == "notes" else HomeworkAttachment
-            parent_field = "note" if item["kind"] == "notes" else "homework"
+            attachment_model = (
+                NoteAttachment
+                if attachment_info["kind"] == "notes"
+                else HomeworkAttachment
+            )
+            parent_field = "note" if attachment_info["kind"] == "notes" else "homework"
             attachment = attachment_model(
-                **{parent_field: parent}, original_name=item["original_name"],
+                **{parent_field: parent},
+                original_name=attachment_info["original_name"],
                 content_type=form.cleaned_data["content_type"], size=len(content),
             )
-            attachment.file.save(item["original_name"], upload, save=False)
+            attachment.file.save(
+                attachment_info["original_name"], upload, save=False
+            )
             created_files.append((attachment.file.storage, attachment.file.name))
             attachment.save(force_insert=True)
-            created_at = datetime.fromisoformat(item["created_at"])
+            created_at = datetime.fromisoformat(attachment_info["created_at"])
             attachment_model.objects.filter(pk=attachment.pk).update(created_at=created_at)
 
 
@@ -2817,7 +2897,9 @@ def data_import(request):
                 raise ValueError("The account has an invalid cross-owner relationship.")
             _delete_account_records(request.user)
             model_maps = _restore_account_records(request.user, payload["records"])
-            _restore_account_attachments(request.user, archive_bytes, manifest, model_maps, created_files)
+            _restore_account_attachments(
+                archive_bytes, manifest, model_maps, created_files
+            )
     except (ValueError, TypeError, OverflowError, ValidationError, OSError, DatabaseError) as exc:
         for storage, name in created_files:
             storage.delete(name)
@@ -2888,7 +2970,7 @@ def _flashcard_review_context(
 ):
     """Build the owner's daily-budgeted queue and card management lists."""
     preferences = UserPreferences.objects.filter(user=user).first() or UserPreferences()
-    zone = timezone.get_current_timezone()
+    current_timezone = timezone.get_current_timezone()
     now = timezone.now()
     local_today = timezone.localdate(now)
 
@@ -2898,9 +2980,11 @@ def _flashcard_review_context(
     first_review_id = Subquery(first_review.values("pk")[:1])
     first_reviewed_at = Subquery(first_review.values("reviewed_at")[:1])
     todays_reviews = FlashcardReview.objects.filter(card__user=user).annotate(
-        local_review_date=TruncDate("reviewed_at", tzinfo=zone),
+        local_review_date=TruncDate("reviewed_at", tzinfo=current_timezone),
         first_review_id=first_review_id,
-        first_review_local_date=TruncDate(first_reviewed_at, tzinfo=zone),
+        first_review_local_date=TruncDate(
+            first_reviewed_at, tzinfo=current_timezone
+        ),
     ).filter(local_review_date=local_today)
     new_cards_introduced_today = (
         todays_reviews.filter(pk=F("first_review_id"))
@@ -2927,18 +3011,24 @@ def _flashcard_review_context(
     )
     categorized_due = due_cards.annotate(
         latest_review_rating=latest_rating,
-        local_due_date=TruncDate("due_at", tzinfo=zone),
+        local_due_date=TruncDate("due_at", tzinfo=current_timezone),
     )
     available_due_count = categorized_due.count()
-    queue_limit = 50
     reviewed_due_cards = list(
         categorized_due.filter(latest_review_rating__isnull=False)
-        .select_related("source_note").prefetch_related("reviews", "source_note__attachments")[:min(reviews_remaining_today, queue_limit)]
+        .select_related("source_note")
+        .prefetch_related("reviews", "source_note__attachments")[
+            :min(reviews_remaining_today, FLASHCARD_REVIEW_QUEUE_LIMIT)
+        ]
     )
-    new_queue_limit = min(new_cards_remaining_today, max(0, queue_limit - len(reviewed_due_cards)))
+    new_queue_limit = min(
+        new_cards_remaining_today,
+        max(0, FLASHCARD_REVIEW_QUEUE_LIMIT - len(reviewed_due_cards)),
+    )
     new_due_cards = list(
         categorized_due.filter(latest_review_rating__isnull=True)
-        .select_related("source_note").prefetch_related("reviews", "source_note__attachments")[:new_queue_limit]
+        .select_related("source_note")
+        .prefetch_related("reviews", "source_note__attachments")[:new_queue_limit]
     )
     due_card_list = reviewed_due_cards + new_due_cards
     queue_state_counts = {"new": 0, "learning": 0, "relearning": 0, "overdue": 0, "due": 0}
@@ -3200,6 +3290,50 @@ def _quiz_attempt_history(quiz, user, limit=10):
     return list(reversed(attempts))
 
 
+def _quiz_question_result(question, attempt):
+    """Build the learner's selected and correct answer display for one question."""
+    answer = attempt.answers[str(question.pk)]
+    is_multiple_select = question.question_type == "multiple_select"
+    is_text_answer = question.question_type in {"short_answer", "fill_in_blank"}
+
+    if is_multiple_select:
+        selected_answer = ", ".join(
+            question.choices[index] for index in answer
+        )
+        correct_answer = ", ".join(
+            question.choices[index] for index in question.correct_indices
+        )
+        is_correct = sorted(answer) == sorted(question.correct_indices)
+    elif is_text_answer:
+        selected_answer = answer
+        correct_answer = question.choices[0]
+        normalized_answer = answer.strip().casefold()
+        accepted_answers = {
+            choice.strip().casefold() for choice in question.choices
+        }
+        is_correct = normalized_answer in accepted_answers
+    else:
+        selected_answer = question.choices[answer]
+        correct_answer = question.choices[question.correct_index]
+        is_correct = answer == question.correct_index
+
+    distractor_explanation = ""
+    if (
+        question.question_type == "multiple_choice"
+        and answer != question.correct_index
+        and len(question.distractor_explanations) == len(question.choices)
+    ):
+        distractor_explanation = question.distractor_explanations[answer]
+
+    return {
+        "question": question,
+        "selected": selected_answer,
+        "correct": correct_answer,
+        "is_correct": is_correct,
+        "distractor_explanation": distractor_explanation,
+    }
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def practice_quiz(request, pk):
@@ -3245,36 +3379,10 @@ def practice_quiz(request, pk):
             "quiz": quiz, "attempt": attempt,
             "attempt_history": _quiz_attempt_history(quiz, request.user),
             "has_text_answer": any(question.question_type in {"short_answer", "fill_in_blank"} for question in questions),
-            "results": [{
-                "question": question,
-                "selected": (
-                    ", ".join(question.choices[index] for index in attempt.answers[str(question.pk)])
-                    if question.question_type == "multiple_select"
-                    else attempt.answers[str(question.pk)]
-                    if question.question_type in {"short_answer", "fill_in_blank"}
-                    else question.choices[attempt.answers[str(question.pk)]]
-                ),
-                "correct": (
-                    ", ".join(question.choices[index] for index in question.correct_indices)
-                    if question.question_type == "multiple_select"
-                    else question.choices[0 if question.question_type in {"short_answer", "fill_in_blank"} else question.correct_index]
-                ),
-                "is_correct": (
-                    sorted(attempt.answers[str(question.pk)]) == sorted(question.correct_indices)
-                    if question.question_type == "multiple_select"
-                    else attempt.answers[str(question.pk)].strip().casefold()
-                    in {choice.strip().casefold() for choice in question.choices}
-                    if question.question_type in {"short_answer", "fill_in_blank"}
-                    else attempt.answers[str(question.pk)] == question.correct_index
-                ),
-                "distractor_explanation": (
-                    question.distractor_explanations[attempt.answers[str(question.pk)]]
-                    if (question.question_type == "multiple_choice"
-                        and attempt.answers[str(question.pk)] != question.correct_index
-                        and len(question.distractor_explanations) == len(question.choices))
-                    else ""
-                ),
-            } for question in questions],
+            "results": [
+                _quiz_question_result(question, attempt)
+                for question in questions
+            ],
         })
     return render(request, "dashboard/practice_quiz.html", {
         "quiz": quiz, "questions": questions, "submission_key": uuid.uuid4().hex,

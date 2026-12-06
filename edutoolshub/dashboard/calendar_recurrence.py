@@ -25,9 +25,9 @@ def reschedule_event_series(event, target_date, zone=None):
     zone = zone or timezone.get_current_timezone()
     local_start = timezone.localtime(event.starts_at, zone)
     local_end = timezone.localtime(event.ends_at, zone)
-    day_delta = target_date - local_start.date()
+    date_offset = target_date - local_start.date()
     new_start = datetime.combine(target_date, local_start.timetz().replace(tzinfo=None))
-    new_end_date = local_end.date() + day_delta
+    new_end_date = local_end.date() + date_offset
     new_end = datetime.combine(new_end_date, local_end.timetz().replace(tzinfo=None))
     event.starts_at = _unique_local_datetime(new_start, zone)
     event.ends_at = _unique_local_datetime(new_end, zone)
@@ -37,17 +37,17 @@ def reschedule_event_series(event, target_date, zone=None):
     return event
 
 
-def _monthly_occurrence(base, offset):
-    month_index = base.month - 1 + offset
-    year = base.year + month_index // 12
+def _monthly_occurrence(event_start, months_after):
+    month_index = event_start.month - 1 + months_after
+    year = event_start.year + month_index // 12
     month = month_index % 12 + 1
-    day = min(base.day, calendar.monthrange(year, month)[1])
-    return base.replace(year=year, month=month, day=day)
+    day = min(event_start.day, calendar.monthrange(year, month)[1])
+    return event_start.replace(year=year, month=month, day=day)
 
 
 def event_occurrences(event, range_start, range_end):
     """Yield event/start/end tuples whose intervals overlap the aware range."""
-    base = timezone.localtime(event.starts_at)
+    local_start = timezone.localtime(event.starts_at)
     duration = event.ends_at - event.starts_at
     if event.recurrence == "none":
         if event.starts_at < range_end and event.ends_at > range_start:
@@ -55,16 +55,20 @@ def event_occurrences(event, range_start, range_end):
         return
 
     if event.recurrence == "weekly":
-        weeks = max(0, (range_start.date() - base.date()).days // 7 - 1)
-        occurrence = base + timedelta(weeks=weeks)
+        weeks_from_start = max(0, (range_start.date() - local_start.date()).days // 7 - 1)
+        occurrence = local_start + timedelta(weeks=weeks_from_start)
         while occurrence + duration <= range_start:
             occurrence += timedelta(weeks=1)
     elif event.recurrence == "monthly":
-        months = max(0, (range_start.year - base.year) * 12 + range_start.month - base.month - 1)
-        occurrence = _monthly_occurrence(base, months)
+        months_after_start = max(
+            0,
+            (range_start.year - local_start.year) * 12
+            + range_start.month - local_start.month - 1,
+        )
+        occurrence = _monthly_occurrence(local_start, months_after_start)
         while occurrence + duration <= range_start:
-            months += 1
-            occurrence = _monthly_occurrence(base, months)
+            months_after_start += 1
+            occurrence = _monthly_occurrence(local_start, months_after_start)
     else:
         return
 
@@ -74,6 +78,6 @@ def event_occurrences(event, range_start, range_end):
         if event.recurrence == "weekly":
             occurrence += timedelta(weeks=1)
         else:
-            months += 1
-            occurrence = _monthly_occurrence(base, months)
+            months_after_start += 1
+            occurrence = _monthly_occurrence(local_start, months_after_start)
         count += 1

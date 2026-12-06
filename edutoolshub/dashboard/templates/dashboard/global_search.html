@@ -12,22 +12,22 @@
     </form>
     {% if search_error %}<p class="alert alert-warning" role="alert">{{ search_error }}</p>{% endif %}
     {% if query and not search_error %}
-        {% for kind, items in results.items %}
-        <section class="mb-4" aria-labelledby="search-{{ kind }}">
-            <h2 class="h4" id="search-{{ kind }}">{{ kind|capfirst }}</h2>
-            {% if items %}
+        {% for result_type, matching_results in results.items %}
+        <section class="mb-4" aria-labelledby="search-{{ result_type }}">
+            <h2 class="h4" id="search-{{ result_type }}">{{ result_type|capfirst }}</h2>
+            {% if matching_results %}
             <ul class="list-group">
-                {% for item in items %}
+                {% for result in matching_results %}
                 <li class="list-group-item">
-                    {% if kind == "tasks" %}<a href="{% url 'edit-todo' item.pk %}">{{ item.title }}</a>
-                    {% elif kind == "homework" %}<a href="{% url 'edit-homework' item.pk %}">{{ item.title }}</a> <span class="text-muted">· {{ item.subject }}{% if item.course %} · {{ item.course }}{% endif %}</span>
-                    {% elif kind == "notes" %}<a href="{% url 'notes-detail' item.pk %}">{{ item.title }}</a>
-                    {% elif kind == "resources" %}{% load resource_tags %}{% with safe_url=item.url|external_url %}{% if safe_url %}<a href="{{ safe_url }}" target="_blank" rel="noopener">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}{% endwith %}{% if item.collection %} <span class="text-muted">· {{ item.collection }}</span>{% endif %}
-                    {% elif kind == "events" %}<a href="{% url 'calendar-event-edit' item.pk %}">{{ item.title }}</a> <span class="text-muted">· {{ item.starts_at }}</span>{% endif %}
+                    {% if result_type == "tasks" %}<a href="{% url 'edit-todo' result.pk %}">{{ result.title }}</a>
+                    {% elif result_type == "homework" %}<a href="{% url 'edit-homework' result.pk %}">{{ result.title }}</a> <span class="text-muted">· {{ result.subject }}{% if result.course %} · {{ result.course }}{% endif %}</span>
+                    {% elif result_type == "notes" %}<a href="{% url 'notes-detail' result.pk %}">{{ result.title }}</a>
+                    {% elif result_type == "resources" %}{% load resource_tags %}{% with safe_url=result.url|external_url %}{% if safe_url %}<a href="{{ safe_url }}" target="_blank" rel="noopener">{{ result.title }}</a>{% else %}{{ result.title }}{% endif %}{% endwith %}{% if result.collection %} <span class="text-muted">· {{ result.collection }}</span>{% endif %}
+                    {% elif result_type == "events" %}<a href="{% url 'calendar-event-edit' result.pk %}">{{ result.title }}</a> <span class="text-muted">· {{ result.starts_at }}</span>{% endif %}
                 </li>
                 {% endfor %}
             </ul>
-            {% else %}<p class="text-muted">No matching {{ kind }}.</p>{% endif %}
+            {% else %}<p class="text-muted">No matching {{ result_type }}.</p>{% endif %}
         </section>
         {% endfor %}
     {% elif not search_error %}<p class="text-muted">Search for an assignment, task, or note.</p>{% endif %}

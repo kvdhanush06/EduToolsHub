@@ -1,13 +1,27 @@
 from datetime import datetime
 from decimal import Decimal
+from pathlib import Path
 
 from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 from django.utils import timezone
-from pathlib import Path
 
-from .models import AIStudyJob, CalendarEvent, Flashcard, HomeWork, HomeworkStep, NoteFolder, Notes, PracticeQuestion, StudyGoal, StudySession, Todo, TodoSubtask, UserPreferences
+from .models import (
+    AIStudyJob,
+    CalendarEvent,
+    Flashcard,
+    HomeWork,
+    HomeworkStep,
+    NoteFolder,
+    Notes,
+    PracticeQuestion,
+    StudyGoal,
+    StudySession,
+    Todo,
+    TodoSubtask,
+    UserPreferences,
+)
 
 
 class PracticeQuizForm(forms.Form):
@@ -42,9 +56,16 @@ class PracticeQuizForm(forms.Form):
         question_format = self.data.get("question_format") or "multiple_choice"
         if question_format == "true_false":
             return ["True", "False"]
-        choices = [line.strip() for line in self.cleaned_data["choices"].splitlines() if line.strip()]
-        minimum = 1 if question_format in {"short_answer", "fill_in_blank"} else 2
-        if not minimum <= len(choices) <= 6 or len({item.casefold() for item in choices}) != len(choices):
+        choices = [
+            line.strip()
+            for line in self.cleaned_data["choices"].splitlines()
+            if line.strip()
+        ]
+        minimum_choice_count = 1 if question_format in {"short_answer", "fill_in_blank"} else 2
+        if (
+            not minimum_choice_count <= len(choices) <= 6
+            or len({choice.casefold() for choice in choices}) != len(choices)
+        ):
             raise forms.ValidationError("Enter 1–6 distinct accepted answers for text-answer formats, or 2–6 distinct choices for selection formats.")
         return choices
 
@@ -56,30 +77,35 @@ class PracticeQuizForm(forms.Form):
         cleaned["question_format"] = question_format
         distractor_text = cleaned.get("distractor_explanations", "")
         if distractor_text.strip():
-            distractors = [line.strip() for line in distractor_text.splitlines()]
+            explanation_lines = [line.strip() for line in distractor_text.splitlines()]
             if question_format != "multiple_choice":
                 self.add_error("distractor_explanations", "Per-choice distractor explanations are for multiple-choice questions.")
-            elif choices is None or len(distractors) != len(choices):
+            elif choices is None or len(explanation_lines) != len(choices):
                 self.add_error("distractor_explanations", "Enter one explanation line for every choice; leave the correct choice blank.")
             else:
-                cleaned["distractor_explanations"] = distractors
+                cleaned["distractor_explanations"] = explanation_lines
         else:
             cleaned["distractor_explanations"] = []
         if (question_format == "fill_in_blank" and cleaned.get("prompt") is not None
                 and PracticeQuestion.FILL_IN_BLANK_MARKER not in cleaned["prompt"]):
             self.add_error("prompt", "Include ____ where the learner should fill in the missing answer.")
         if question_format == "multiple_select":
-            parts = cleaned.get("correct_indices", "").replace(",", " ").split()
-            if not parts or any(not part.isdecimal() for part in parts):
+            correct_choice_numbers = cleaned.get("correct_indices", "").replace(",", " ").split()
+            if not correct_choice_numbers or any(
+                not number.isdecimal() for number in correct_choice_numbers
+            ):
                 self.add_error("correct_indices", "List one or more correct choice numbers, such as 1, 3.")
             else:
-                indices = [int(part) - 1 for part in parts]
-                if (len(indices) != len(set(indices)) or choices is None
-                        or any(index not in range(len(choices)) for index in indices)):
+                correct_choice_indices = [int(number) - 1 for number in correct_choice_numbers]
+                if (
+                    len(correct_choice_indices) != len(set(correct_choice_indices))
+                    or choices is None
+                    or any(index not in range(len(choices)) for index in correct_choice_indices)
+                ):
                     self.add_error("correct_indices", "Use distinct choice numbers within the listed choices.")
                 else:
-                    cleaned["correct_indices"] = indices
-                    cleaned["correct_index"] = min(indices) + 1
+                    cleaned["correct_indices"] = correct_choice_indices
+                    cleaned["correct_index"] = min(correct_choice_indices) + 1
         elif question_format in {"short_answer", "fill_in_blank", "true_false"}:
             cleaned["correct_index"] = 1
             cleaned["correct_indices"] = None
@@ -100,12 +126,12 @@ class CalendarImportForm(forms.Form):
     )
 
     def clean_calendar_file(self):
-        upload = self.cleaned_data["calendar_file"]
-        if not upload.name.lower().endswith(".ics"):
+        uploaded_file = self.cleaned_data["calendar_file"]
+        if not uploaded_file.name.lower().endswith(".ics"):
             raise forms.ValidationError("Choose an .ics calendar file.")
-        if upload.size > 512 * 1024:
+        if uploaded_file.size > 512 * 1024:
             raise forms.ValidationError("Calendar files must be 512 KB or smaller.")
-        return upload
+        return uploaded_file
 
 
 class CalendarEventRescheduleForm(forms.Form):
@@ -126,8 +152,8 @@ class FlashcardRescheduleForm(forms.Form):
         from .calendar_recurrence import _unique_local_datetime
 
         try:
-            local_value = datetime.strptime(self.cleaned_data["due_at"], "%Y-%m-%dT%H:%M")
-            return _unique_local_datetime(local_value, timezone.get_current_timezone())
+            local_datetime = datetime.strptime(self.cleaned_data["due_at"], "%Y-%m-%dT%H:%M")
+            return _unique_local_datetime(local_datetime, timezone.get_current_timezone())
         except (TypeError, ValueError) as exc:
             raise forms.ValidationError(str(exc) or "Enter a valid local date and time.") from exc
 
@@ -165,29 +191,29 @@ class NoteAttachmentForm(forms.Form):
     file = forms.FileField()
 
     def clean_file(self):
-        upload = self.cleaned_data["file"]
-        if upload.size > MAX_NOTE_ATTACHMENT_BYTES:
+        uploaded_file = self.cleaned_data["file"]
+        if uploaded_file.size > MAX_NOTE_ATTACHMENT_BYTES:
             raise forms.ValidationError("Attachments must be 10 MB or smaller.")
-        extension = Path(upload.name).suffix.lower()
-        file_type = NOTE_ATTACHMENT_TYPES.get(extension)
-        if file_type is None:
+        file_extension = Path(uploaded_file.name).suffix.lower()
+        file_type_spec = NOTE_ATTACHMENT_TYPES.get(file_extension)
+        if file_type_spec is None:
             raise forms.ValidationError("Use a PDF, PNG, JPEG, WebP, or UTF-8 text file.")
-        header = upload.read(32)
-        upload.seek(0)
-        content_type, signature_check = file_type
-        if not signature_check(header):
+        file_header = uploaded_file.read(32)
+        uploaded_file.seek(0)
+        content_type, matches_signature = file_type_spec
+        if not matches_signature(file_header):
             raise forms.ValidationError("The file contents do not match its extension.")
-        if extension == ".txt":
-            content = upload.read(MAX_NOTE_ATTACHMENT_BYTES + 1)
-            upload.seek(0)
+        if file_extension == ".txt":
+            file_contents = uploaded_file.read(MAX_NOTE_ATTACHMENT_BYTES + 1)
+            uploaded_file.seek(0)
             try:
-                content.decode("utf-8")
+                file_contents.decode("utf-8")
             except UnicodeDecodeError as exc:
                 raise forms.ValidationError("Text attachments must use UTF-8 encoding.") from exc
-            if b"\x00" in content:
+            if b"\x00" in file_contents:
                 raise forms.ValidationError("Text attachments cannot contain binary data.")
         self.cleaned_data["content_type"] = content_type
-        return upload
+        return uploaded_file
 
 
 class HomeworkAttachmentForm(NoteAttachmentForm):
@@ -243,8 +269,8 @@ class UserPreferencesForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         from zoneinfo import available_timezones
 
-        zones = sorted(available_timezones())
-        self.fields["timezone"].choices = [(zone, zone) for zone in zones]
+        available_zones = sorted(available_timezones())
+        self.fields["timezone"].choices = [(zone, zone) for zone in available_zones]
 
     def clean_reminder_minutes(self):
         return self.cleaned_data.get("reminder_minutes") or self.instance.reminder_minutes or 60
@@ -383,8 +409,8 @@ class CalendarEventForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
-        start, end = cleaned.get("starts_at"), cleaned.get("ends_at")
-        if start and end and end <= start:
+        starts_at, ends_at = cleaned.get("starts_at"), cleaned.get("ends_at")
+        if starts_at and ends_at and ends_at <= starts_at:
             self.add_error("ends_at", "The event end must be after its start.")
         return cleaned
 
@@ -586,17 +612,18 @@ class OnboardingForm(forms.Form):
         super().__init__(*args, **kwargs)
         from zoneinfo import available_timezones
 
-        zones = sorted(available_timezones())
-        self.fields["timezone"].choices = [(zone, zone) for zone in zones]
+        available_zones = sorted(available_timezones())
+        self.fields["timezone"].choices = [(zone, zone) for zone in available_zones]
 
     def clean_subjects(self):
-        parts = []
-        seen = set()
+        normalized_subjects = []
+        seen_subject_keys = set()
         for raw in self.cleaned_data.get("subjects", "").split(","):
             subject = " ".join(raw.split())[:60]
-            if subject and subject.casefold() not in seen:
-                parts.append(subject)
-                seen.add(subject.casefold())
-        if len(parts) > 20:
+            subject_key = subject.casefold()
+            if subject and subject_key not in seen_subject_keys:
+                normalized_subjects.append(subject)
+                seen_subject_keys.add(subject_key)
+        if len(normalized_subjects) > 20:
             raise forms.ValidationError("Enter no more than 20 subjects.")
-        return ", ".join(parts)
+        return ", ".join(normalized_subjects)

@@ -1,7 +1,7 @@
 """Durable tutor jobs processed by the `process_ai_tutor_jobs` command."""
 
-import logging
 import json
+import logging
 from datetime import timedelta
 
 from django.db import DatabaseError, transaction
@@ -33,10 +33,10 @@ def _claim_next_job(now):
         ).values_list("pk", flat=True).first()
         if job_id is None:
             return None
-        claimed = AIStudyJob.objects.filter(pk=job_id, status="pending").update(
+        updated_count = AIStudyJob.objects.filter(pk=job_id, status="pending").update(
             status="processing", failure_code="", updated_at=now,
         )
-        return job_id if claimed == 1 else None
+        return job_id if updated_count == 1 else None
 
 
 def process_ai_tutor_jobs(limit=10):
@@ -57,18 +57,15 @@ def process_ai_tutor_jobs(limit=10):
             break
         job = AIStudyJob.objects.get(pk=job_id)
         try:
+            answer_options = {}
             if job.context_title:
-                kwargs = {"context_title": job.context_title, "context_text": job.context_text}
-                if job.response_style != "clear":
-                    kwargs["response_style"] = job.response_style
-                answer = generate_tutor_answer(job.question, **kwargs)
-            else:
-                if job.response_style == "clear":
-                    answer = generate_tutor_answer(job.question)
-                else:
-                    answer = generate_tutor_answer(
-                        job.question, response_style=job.response_style,
-                    )
+                answer_options.update(
+                    context_title=job.context_title,
+                    context_text=job.context_text,
+                )
+            if job.response_style != "clear":
+                answer_options["response_style"] = job.response_style
+            answer = generate_tutor_answer(job.question, **answer_options)
             if job.response_style == "flashcard_draft":
                 answer = json.dumps(
                     {"cards": parse_flashcard_draft_output(answer)}, ensure_ascii=False,

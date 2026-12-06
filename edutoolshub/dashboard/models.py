@@ -1,14 +1,15 @@
-from django.contrib.auth.models import User
+from decimal import Decimal
+from pathlib import Path
+from uuid import uuid4
+
 from django.conf import settings
+from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.core.files.storage import FileSystemStorage
 from django.db import models, transaction
 from django.db.models import F, Q
 from django.db.models.signals import post_delete
 from django.utils import timezone
-from pathlib import Path
-from uuid import uuid4
-from decimal import Decimal
 
 PRIORITY_CHOICES = [
     (1, "Low"),
@@ -85,17 +86,17 @@ class Notes(models.Model):
     def clean(self):
         super().clean()
         self.category = (self.category or "").strip()[:80]
-        normalized = []
-        seen = set()
+        normalized_tags = []
+        seen_tag_keys = set()
         for raw_tag in (self.tags or "").split(","):
             tag = raw_tag.strip()[:40]
-            key = tag.casefold()
-            if tag and key not in seen:
-                normalized.append(tag)
-                seen.add(key)
-        if len(normalized) > 10:
+            tag_key = tag.casefold()
+            if tag and tag_key not in seen_tag_keys:
+                normalized_tags.append(tag)
+                seen_tag_keys.add(tag_key)
+        if len(normalized_tags) > 10:
             raise ValidationError({"tags": "Use no more than 10 tags."})
-        self.tags = ", ".join(normalized)
+        self.tags = ", ".join(normalized_tags)
         if self.folder_id and self.user_id and self.folder.user_id != self.user_id:
             raise ValidationError({"folder": "Choose a folder owned by your account."})
 
@@ -167,10 +168,10 @@ class HomeworkAttachment(models.Model):
 
 
 def _delete_private_attachment_file(sender, instance, **kwargs):
-    name = instance.file.name
-    storage = instance.file.storage
-    if name:
-        transaction.on_commit(lambda: storage.delete(name))
+    stored_filename = instance.file.name
+    storage_backend = instance.file.storage
+    if stored_filename:
+        transaction.on_commit(lambda: storage_backend.delete(stored_filename))
 
 
 post_delete.connect(_delete_private_attachment_file, sender=NoteAttachment, dispatch_uid="delete_private_note_attachment")
@@ -493,8 +494,8 @@ class UserPreferences(models.Model):
         if (
             not isinstance(self.dashboard_sections, list)
             or any(
-                not isinstance(value, str) or value not in allowed_dashboard_sections
-                for value in self.dashboard_sections
+                not isinstance(section, str) or section not in allowed_dashboard_sections
+                for section in self.dashboard_sections
             )
             or len(set(self.dashboard_sections)) != len(self.dashboard_sections)
         ):
@@ -623,8 +624,11 @@ class StudySession(models.Model):
 
     @property
     def duration_seconds(self):
-        end = self.ended_at or (self.paused_at if self.is_paused else timezone.now())
-        return max(0, int((end - self.started_at).total_seconds()) - self.paused_seconds)
+        end_datetime = self.ended_at or (
+            self.paused_at if self.is_paused else timezone.now()
+        )
+        elapsed_seconds = int((end_datetime - self.started_at).total_seconds())
+        return max(0, elapsed_seconds - self.paused_seconds)
 
 
 class SavedResource(models.Model):
@@ -849,28 +853,36 @@ class PracticeQuestion(models.Model):
         super().clean()
         if self.question_type == "fill_in_blank" and self.FILL_IN_BLANK_MARKER not in self.prompt:
             raise ValidationError({"prompt": "Include ____ where the learner should fill in the missing answer."})
-        text_answer = self.question_type in {"short_answer", "fill_in_blank"}
-        minimum_choices = 1 if text_answer else 2
-        if not isinstance(self.choices, list) or not minimum_choices <= len(self.choices) <= 6:
+        is_text_answer = self.question_type in {"short_answer", "fill_in_blank"}
+        minimum_choice_count = 1 if is_text_answer else 2
+        if not isinstance(self.choices, list) or not minimum_choice_count <= len(self.choices) <= 6:
             raise ValidationError({"choices": "A text-answer question needs 1 to 6 accepted answers; other questions need 2 to 6 choices."})
         if any(not isinstance(choice, str) or not choice.strip() for choice in self.choices):
             raise ValidationError({"choices": "Answer choices must be non-empty text."})
         if len({choice.strip().casefold() for choice in self.choices}) != len(self.choices):
             raise ValidationError({"choices": "Answer choices must be distinct."})
-        distractors = self.distractor_explanations
-        if (not isinstance(distractors, list)
-                or any(not isinstance(item, str) or len(item) > 2000 for item in distractors)
-                or (distractors and len(distractors) != len(self.choices))):
+        distractor_explanations = self.distractor_explanations
+        if (
+            not isinstance(distractor_explanations, list)
+            or any(
+                not isinstance(explanation, str) or len(explanation) > 2000
+                for explanation in distractor_explanations
+            )
+            or (distractor_explanations and len(distractor_explanations) != len(self.choices))
+        ):
             raise ValidationError({"distractor_explanations": "Enter one explanation per choice, up to 2,000 characters each."})
-        if self.question_type != "multiple_choice" and any(distractors):
+        if self.question_type != "multiple_choice" and any(distractor_explanations):
             raise ValidationError({"distractor_explanations": "Per-choice distractor explanations are currently for multiple-choice questions."})
         if self.correct_index >= len(self.choices):
             raise ValidationError({"correct_index": "Correct answer must point to a listed choice."})
-        if text_answer and self.correct_index != 0:
+        if is_text_answer and self.correct_index != 0:
             raise ValidationError({"correct_index": "Text-answer questions use the first accepted answer as the displayed answer."})
         if self.question_type == "multiple_select":
             if (not isinstance(self.correct_indices, list) or not self.correct_indices
-                    or any(type(index) is not int or index < 0 or index >= len(self.choices) for index in self.correct_indices)
+                    or any(
+                        type(index) is not int or index < 0 or index >= len(self.choices)
+                        for index in self.correct_indices
+                    )
                     or len(set(self.correct_indices)) != len(self.correct_indices)):
                 raise ValidationError({"correct_indices": "Select one or more distinct correct choices."})
             if self.correct_index != min(self.correct_indices):

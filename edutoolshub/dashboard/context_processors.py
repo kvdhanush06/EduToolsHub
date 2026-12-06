@@ -10,8 +10,13 @@ def recent_global_searches(request):
     values = request.session.get("recent_global_searches", [])
     if not isinstance(values, list):
         return {"recent_global_searches": []}
-    recent = [
-        value.strip() for value in values
-        if isinstance(value, str) and value.strip() and len(value.strip()) <= 200
-    ]
-    return {"recent_global_searches": recent[:8]}
+    recent_searches = []
+    for value in values:
+        if not isinstance(value, str):
+            continue
+
+        search_term = value.strip()
+        if search_term and len(search_term) <= 200:
+            recent_searches.append(search_term)
+
+    return {"recent_global_searches": recent_searches[:8]}
