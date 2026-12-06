@@ -6,9 +6,9 @@
     <p class="text-muted">This score is checked against the quiz creator's saved answer key.{% if has_text_answer %} Short-answer and fill-in-the-blank responses use exact matching after trimming and case-folding; they are not AI-graded.{% endif %}</p>
     {% for result in results %}<article class="border rounded p-3 mb-3"><h2 class="h5">{{ result.question.prompt }}</h2>
         <p>Your answer: {{ result.selected }}{% if result.is_correct %} · Correct{% endif %}</p>
-        {% if not result.is_correct %}<p>Correct answer: {{ result.correct }}</p>{% endif %}
+        {% if show_answers %}{% if not result.is_correct %}<p>Correct answer: {{ result.correct }}</p>{% endif %}
         {% if result.distractor_explanation %}<p>Why this choice is incorrect: {{ result.distractor_explanation }}</p>{% endif %}
-        {% if result.question.explanation %}<p>{{ result.question.explanation }}</p>{% endif %}
+        {% if result.question.explanation %}<p>{{ result.question.explanation }}</p>{% endif %}{% endif %}
     </article>{% endfor %}
     {% include 'dashboard/_quiz_attempt_history.html' %}
     <a class="btn btn-outline-primary" href="{% url 'practice-quizzes' %}">Back to quizzes</a>

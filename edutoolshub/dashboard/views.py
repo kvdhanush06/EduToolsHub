@@ -38,6 +38,7 @@ from .flashcard_code import fenced_code_content
 from .flashcard_cloze import cloze_prompt, has_cloze_markup
 from .forms import (
     AIFlashcardApprovalForm,
+    AIQuizApprovalForm,
     AIQuestionForm,
     AccountDeletionForm,
     CalendarEventForm,
@@ -58,6 +59,7 @@ from .forms import (
     NoteFolderForm,
     NotesForm,
     OnboardingForm,
+    PracticeQuestionForm,
     PracticeQuizForm,
     StudyGoalForm,
     StudySessionForm,
@@ -111,7 +113,7 @@ from .spaced_repetition import (
     next_fsrs_schedule,
     next_schedule,
 )
-from .study_planner import build_study_plan
+from .study_planner import build_flashcard_review_suggestion, build_study_plan
 from .task_dependencies import create_task_dependency
 from .task_recurrence import next_due_datetime
 from .task_suggestions import next_task_for, task_suggestion_reason
@@ -124,6 +126,10 @@ MAX_ACCOUNT_ARCHIVE_BYTES = 100 * 1024 * 1024
 MAX_ACCOUNT_ARCHIVE_MEMBERS = 1000
 MAX_ACCOUNT_ARCHIVE_RECORDS = 50000
 logger = logging.getLogger(__name__)
+
+MAX_ICS_EXPORT_EVENTS = 5000
+MAX_ICS_EXPORT_BYTES = 5 * 1024 * 1024
+MAX_QUESTIONS_PER_QUIZ = 100
 
 
 def _safe_attachment_filename(filename):
@@ -276,12 +282,16 @@ def home(request):
             total=Count("pk"), done=Count("pk", filter=Q(is_finished=True))
         )
         week_start = today - timedelta(days=today.weekday())
-        workload_dates = [today + timedelta(days=offset) for offset in range(7)]
+        requested_history_weeks = request.GET.get("history_weeks", "4")
+        history_weeks = int(requested_history_weeks) if requested_history_weeks in {"4", "12", "26"} else 4
+        requested_workload_days = request.GET.get("workload_days", "7")
+        workload_days = int(requested_workload_days) if requested_workload_days in {"7", "30"} else 7
+        workload_dates = [today + timedelta(days=offset) for offset in range(workload_days)]
         workload_end = workload_dates[-1]
         current_timezone = timezone.get_current_timezone()
         trend_week_starts = [
             week_start - timedelta(weeks=offset)
-            for offset in range(3, -1, -1)
+            for offset in range(history_weeks - 1, -1, -1)
         ]
         trend_start = timezone.make_aware(
             datetime.combine(trend_week_starts[0], time.min), current_timezone,
@@ -356,6 +366,8 @@ def home(request):
         context.update({
             "dashboard_sections": set(preferences.dashboard_sections),
             "study_weekly_sessions": study_weekly_sessions,
+            "study_history_weeks": history_weeks,
+            "workload_days": workload_days,
             "today_tasks": today_tasks,
             "upcoming_homework": homework_queryset.filter(
                 is_finished=False, due__date__gte=today
@@ -765,6 +777,131 @@ class NotesDetailView(generic.DetailView):
                 -item["rank"][0], -item["rank"][1], item["note"].title.casefold(), item["note"].pk,
             ))
         context["suggested_related_notes"] = suggestions[:5]
+        terms = list(current_tags.values())
+        if self.object.category.strip():
+            terms.append(self.object.category.strip())
+        related_activity = []
+        if terms:
+            def matching_tags(field_name):
+                query = Q()
+                for tag in current_tags.values():
+                    query |= (
+                        Q(**{f"{field_name}__iexact": tag})
+                        | Q(**{f"{field_name}__istartswith": f"{tag},"})
+                        | Q(**{f"{field_name}__icontains": f", {tag},"})
+                        | Q(**{f"{field_name}__iendswith": f", {tag}"})
+                    )
+                return query
+
+            def suggestion_reason(labels, kind="shared label"):
+                shared = sorted(
+                    {label.strip().casefold() for label in labels if label.strip()}
+                    & set(current_tags),
+                )
+                if shared:
+                    return f"Shared tag: {', '.join(current_tags[tag] for tag in shared)}"
+                if current_category and any(
+                    label.strip().casefold() == current_category
+                    for label in labels if label.strip()
+                ):
+                    return f"Same category: {self.object.category.strip()}"
+                return f"Shared {kind}: {', '.join(terms)}"
+
+            def section(label, queryset, route, labels_for, detail_for=lambda item: ""):
+                entries = []
+                for item in queryset[:5]:
+                    labels = labels_for(item)
+                    reason = suggestion_reason(labels)
+                    entries.append({
+                        "title": getattr(item, "title", "") or getattr(item, "subject", "Study session"),
+                        "route": route,
+                        "pk": item.pk if route != "study-mode" else None,
+                        "reason": reason,
+                        "detail": detail_for(item),
+                    })
+                if entries:
+                    related_activity.append({"label": label, "items": entries})
+
+            task_match = matching_tags("tags")
+            for term in terms:
+                task_match |= Q(category__iexact=term)
+            section(
+                "Tasks", Todo.objects.filter(
+                    user=self.request.user, is_archived=False,
+                ).filter(task_match).order_by("due", "-priority", "pk"),
+                "edit-todo",
+                lambda item: [item.category, *item.tags.split(",")],
+                lambda item: item.get_status_display(),
+            )
+
+            homework_match = Q()
+            for term in terms:
+                homework_match |= Q(subject__iexact=term) | Q(course__iexact=term)
+            section(
+                "Assignments", HomeWork.objects.filter(
+                    user=self.request.user, is_archived=False,
+                ).filter(homework_match).order_by("due", "-priority", "pk"),
+                "edit-homework",
+                lambda item: [item.subject, item.course],
+                lambda item: f"Due {timezone.localtime(item.due):%b %d, %Y}",
+            )
+
+            event_match = Q()
+            for term in terms:
+                event_match |= Q(category__iexact=term)
+            section(
+                "Calendar events", CalendarEvent.objects.filter(
+                    user=self.request.user,
+                ).filter(event_match).order_by("starts_at", "pk"),
+                "calendar-event-edit", lambda item: [item.category],
+                lambda item: timezone.localtime(item.starts_at).strftime("%b %d, %Y, %I:%M %p"),
+            )
+
+            resource_match = Q()
+            for term in terms:
+                resource_match |= Q(collection__iexact=term)
+            section(
+                "Saved resources", SavedResource.objects.filter(
+                    user=self.request.user,
+                ).filter(resource_match).order_by("-last_accessed_at", "-created_at", "pk"),
+                "open-saved-resource", lambda item: [item.collection],
+                lambda item: item.get_provider_display(),
+            )
+
+            study_match = Q()
+            for term in terms:
+                study_match |= Q(subject__iexact=term)
+            section(
+                "Study sessions", StudySession.objects.filter(
+                    user=self.request.user, is_active=False,
+                ).filter(study_match).order_by("-started_at", "-pk"),
+                "study-mode", lambda item: [item.subject],
+                lambda item: timezone.localtime(item.started_at).strftime("%b %d, %Y"),
+            )
+
+        flashcards = Flashcard.objects.filter(
+            user=self.request.user, source_note=self.object, is_archived=False,
+        ).order_by("due_at", "pk")[:5]
+        if flashcards:
+            related_activity.append({
+                "label": "Flashcards from this note",
+                "items": [{
+                    "title": card.question[:120], "route": "flashcards", "pk": None,
+                    "reason": "This note is the source note.", "detail": "",
+                } for card in flashcards],
+            })
+        quizzes = PracticeQuiz.objects.filter(
+            user=self.request.user, source_note=self.object,
+        ).order_by("-created_at", "-pk")[:5]
+        if quizzes:
+            related_activity.append({
+                "label": "Quizzes from this note",
+                "items": [{
+                    "title": quiz.title, "route": "practice-quiz", "pk": quiz.pk,
+                    "reason": "This note is the source note.", "detail": "",
+                } for quiz in quizzes],
+            })
+        context["related_activity"] = related_activity
         context["available_notes"] = Notes.objects.filter(
             user=self.request.user, is_archived=False
         ).exclude(pk=self.object.pk).exclude(
@@ -1221,6 +1358,16 @@ def todo_calendar(request):
     for task in due_tasks:
         local_date = timezone.localtime(task.due).date()
         task_by_day.setdefault(local_date, []).append(task)
+    homework_by_day = {}
+    due_homework = HomeWork.objects.filter(
+        user=request.user,
+        is_archived=False,
+        due__gte=start,
+        due__lt=end,
+    ).order_by("due", "-priority", "pk")
+    for assignment in due_homework:
+        local_date = timezone.localtime(assignment.due).date()
+        homework_by_day.setdefault(local_date, []).append(assignment)
     event_by_day = {}
     events = CalendarEvent.objects.filter(user=request.user, starts_at__lt=end).filter(
         Q(recurrence__in=["weekly", "monthly"]) | Q(recurrence="none", ends_at__gt=start)
@@ -1242,7 +1389,9 @@ def todo_calendar(request):
     else:
         visible_dates = [range_start_day + timedelta(days=offset) for offset in range((range_end_day - range_start_day).days)]
     days = [{"date": day, "in_month": day.month == first_day.month,
-             "tasks": task_by_day.get(day, []), "events": event_by_day.get(day, [])}
+             "tasks": task_by_day.get(day, []),
+             "homework": homework_by_day.get(day, []),
+             "events": event_by_day.get(day, [])}
             for day in visible_dates]
     days_by_date = {item["date"]: item for item in days}
     weeks = [[days_by_date[day] for day in week]
@@ -1349,8 +1498,18 @@ def calendar_import(request):
 
 @login_required
 def calendar_export(request):
-    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//EduToolsHub//Academic Calendar//EN"]
-    for event in CalendarEvent.objects.filter(user=request.user).order_by("starts_at", "pk"):
+    events = CalendarEvent.objects.filter(user=request.user).order_by("starts_at", "pk")
+    if events.count() > MAX_ICS_EXPORT_EVENTS:
+        return HttpResponse("Calendar exports are limited to 5,000 events.", status=413)
+
+    content_lines = [
+        "BEGIN:VCALENDAR", "VERSION:2.0",
+        "PRODID:-//EduToolsHub//Academic Calendar//EN",
+    ]
+    content_size = sum(len(line.encode("utf-8")) + 2 for line in content_lines)
+    for event in events.iterator(chunk_size=250):
+        if len(event.description.encode("utf-8")) > MAX_ICS_EXPORT_BYTES // 2:
+            return HttpResponse("An event description is too large to export.", status=413)
         if event.is_all_day:
             start = timezone.localtime(event.starts_at).strftime("%Y%m%d")
             end = timezone.localtime(event.ends_at).strftime("%Y%m%d")
@@ -1359,17 +1518,24 @@ def calendar_export(request):
             start = timezone.localtime(event.starts_at).astimezone(datetime_timezone.utc).strftime("%Y%m%dT%H%M%SZ")
             end = timezone.localtime(event.ends_at).astimezone(datetime_timezone.utc).strftime("%Y%m%dT%H%M%SZ")
             start_line, end_line = f"DTSTART:{start}", f"DTEND:{end}"
-        lines.extend([
+        event_lines = [
             "BEGIN:VEVENT", f"UID:event-{event.pk}@edutoolshub",
             f"DTSTAMP:{timezone.now().astimezone(datetime_timezone.utc).strftime('%Y%m%dT%H%M%SZ')}",
             start_line, end_line, f"SUMMARY:{_escape_ical_text(event.title)}",
             f"DESCRIPTION:{_escape_ical_text(event.description)}", f"CATEGORIES:{_escape_ical_text(event.category)}",
-        ])
+        ]
         if event.recurrence in {"weekly", "monthly"}:
-            lines.append(f"RRULE:FREQ={event.recurrence.upper()}")
-        lines.append("END:VEVENT")
-    lines.append("END:VCALENDAR")
-    response = HttpResponse("\r\n".join(_fold_ical_line(line) for line in lines) + "\r\n", content_type="text/calendar; charset=utf-8")
+            event_lines.append(f"RRULE:FREQ={event.recurrence.upper()}")
+        event_lines.append("END:VEVENT")
+        folded_lines = [_fold_ical_line(line) for line in event_lines]
+        event_size = sum(len(line.encode("utf-8")) + 2 for line in folded_lines)
+        if content_size + event_size + len("END:VCALENDAR\r\n") > MAX_ICS_EXPORT_BYTES:
+            return HttpResponse("Calendar export exceeds the 5 MB limit.", status=413)
+        content_lines.extend(folded_lines)
+        content_size += event_size
+
+    content_lines.append("END:VCALENDAR\r\n")
+    response = HttpResponse("\r\n".join(content_lines), content_type="text/calendar; charset=utf-8")
     response["Content-Disposition"] = 'attachment; filename="edutoolshub-calendar.ics"'
     response["Cache-Control"] = "no-store"
     return response
@@ -2056,6 +2222,8 @@ def ai_tutor(request):
 def ai_tutor_job(request, pk):
     job = get_object_or_404(AIStudyJob, user=request.user, pk=pk)
     draft_cards = []
+    draft_quiz = None
+    draft_quiz_saved = False
     draft_output_valid = True
     if job.status == "complete" and job.response_style == "flashcard_draft":
         try:
@@ -2067,10 +2235,24 @@ def ai_tutor_job(request, pk):
         for index, card in enumerate(draft_cards):
             card["index"] = index
             card["approved"] = index in (job.approved_draft_indices or [])
+    elif job.status == "complete" and job.response_style == "quiz_draft":
+        try:
+            from .ai_services import parse_quiz_draft_output
+
+            draft_quiz = parse_quiz_draft_output(job.answer)
+            draft_quiz_saved = 0 in (job.approved_draft_indices or [])
+        except ValueError:
+            draft_output_valid = False
     return render(request, "dashboard/ai_tutor_job.html", {
         "job": job,
         "context_note_available": bool(job.context_note_id and job.context_note.user_id == request.user.pk),
         "draft_cards": draft_cards,
+        "draft_quiz": draft_quiz,
+        "draft_quiz_saved": draft_quiz_saved,
+        "draft_quiz_form": (
+            AIQuizApprovalForm(questions=draft_quiz["questions"])
+            if draft_quiz and not draft_quiz_saved else None
+        ),
         "draft_output_valid": draft_output_valid,
     })
 
@@ -2115,6 +2297,49 @@ def ai_tutor_draft_save(request, pk, draft_index):
         job.approved_draft_indices = approved
         job.save(update_fields=["approved_draft_indices"])
     messages.success(request, "Reviewed flashcard saved to your cards.")
+    return redirect("ai-tutor-job", pk=job.pk)
+
+
+@login_required
+@require_POST
+def ai_tutor_quiz_save(request, pk):
+    with transaction.atomic():
+        job = get_object_or_404(
+            AIStudyJob.objects.select_for_update(), user=request.user, pk=pk,
+        )
+        if job.status != "complete" or job.response_style != "quiz_draft":
+            raise Http404
+        from .ai_services import parse_quiz_draft_output
+
+        try:
+            draft = parse_quiz_draft_output(job.answer)
+        except ValueError:
+            raise Http404
+        approved = list(job.approved_draft_indices or [])
+        if 0 in approved:
+            messages.info(request, "This quiz draft has already been saved.")
+            return redirect("ai-tutor-job", pk=job.pk)
+        form = AIQuizApprovalForm(request.POST, questions=draft["questions"])
+        if not form.is_valid():
+            messages.error(request, "Review all quiz fields and explicitly approve before saving.")
+            return redirect("ai-tutor-job", pk=job.pk)
+        source_note = job.context_note
+        if source_note and source_note.user_id != request.user.pk:
+            source_note = None
+        quiz = PracticeQuiz.objects.create(
+            user=request.user, title=form.cleaned_data["title"].strip(),
+            source_note=source_note,
+        )
+        for question in form.cleaned_data["questions"]:
+            PracticeQuestion.objects.create(
+                quiz=quiz, prompt=question["prompt"].strip(),
+                question_type="multiple_choice", choices=question["choices"],
+                correct_index=question["correct_index"], explanation=question["explanation"],
+            )
+        approved.append(0)
+        job.approved_draft_indices = approved
+        job.save(update_fields=["approved_draft_indices"])
+    messages.success(request, "Reviewed quiz saved to your practice quizzes.")
     return redirect("ai-tutor-job", pk=job.pk)
 
 
@@ -3306,6 +3531,31 @@ def reschedule_flashcard(request, pk):
     return render(request, "dashboard/flashcards.html", context)
 
 
+def _save_practice_question(quiz, form, question=None):
+    question = question or PracticeQuestion(quiz=quiz)
+    question.prompt = form.cleaned_data["prompt"]
+    question.question_type = form.cleaned_data["question_format"]
+    question.choices = form.cleaned_data["choices"]
+    question.correct_index = form.cleaned_data["correct_index"] - 1
+    question.correct_indices = form.cleaned_data["correct_indices"]
+    question.distractor_explanations = form.cleaned_data["distractor_explanations"]
+    question.explanation = form.cleaned_data["explanation"]
+    question.save()
+    return question
+
+
+def _quiz_question_initial(question):
+    return {
+        "question_format": question.question_type,
+        "prompt": question.prompt,
+        "choices": "\n".join(question.choices),
+        "correct_index": question.correct_index + 1,
+        "correct_indices": ", ".join(str(index + 1) for index in (question.correct_indices or [])),
+        "distractor_explanations": "\n".join(question.distractor_explanations),
+        "explanation": question.explanation,
+    }
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def practice_quizzes(request):
@@ -3316,21 +3566,81 @@ def practice_quizzes(request):
                 quiz = PracticeQuiz.objects.create(
                     user=request.user, title=form.cleaned_data["title"],
                     source_note=form.cleaned_data["source_note"],
+                    difficulty=form.cleaned_data["difficulty"],
+                    time_limit_minutes=form.cleaned_data["time_limit_minutes"],
+                    show_answers_on_results=form.cleaned_data["show_answers_on_results"],
                 )
-                PracticeQuestion.objects.create(
-                    quiz=quiz, prompt=form.cleaned_data["prompt"],
-                    question_type=form.cleaned_data["question_format"],
-                    choices=form.cleaned_data["choices"],
-                    correct_index=form.cleaned_data["correct_index"] - 1,
-                    correct_indices=form.cleaned_data["correct_indices"],
-                    distractor_explanations=form.cleaned_data["distractor_explanations"],
-                    explanation=form.cleaned_data["explanation"],
-                )
+                _save_practice_question(quiz, form)
             return redirect("practice-quiz", pk=quiz.pk)
     else:
         form = PracticeQuizForm(user=request.user)
     quizzes = PracticeQuiz.objects.filter(user=request.user).select_related("source_note").prefetch_related("questions")
     return render(request, "dashboard/practice_quizzes.html", {"form": form, "quizzes": quizzes})
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def practice_question_add(request, pk):
+    quiz = get_object_or_404(PracticeQuiz, pk=pk, user=request.user)
+    form = PracticeQuestionForm(request.POST or None, user=request.user)
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            quiz = PracticeQuiz.objects.select_for_update().get(pk=pk, user=request.user)
+            if quiz.attempts.filter(user=request.user).exists():
+                messages.error(request, "Questions are locked after the first attempt to preserve its result history.")
+            elif quiz.questions.count() >= MAX_QUESTIONS_PER_QUIZ:
+                messages.error(request, "A quiz can contain at most 100 questions.")
+            else:
+                _save_practice_question(quiz, form)
+                messages.success(request, "Question added to the quiz.")
+        return redirect("practice-quiz", pk=quiz.pk)
+    return render(request, "dashboard/practice_question_form.html", {
+        "quiz": quiz, "form": form, "heading": "Add a question",
+    })
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def practice_question_edit(request, pk, question_pk):
+    question = get_object_or_404(
+        PracticeQuestion.objects.select_related("quiz"),
+        pk=question_pk, quiz_id=pk, quiz__user=request.user,
+    )
+    form = PracticeQuestionForm(
+        request.POST or None, user=request.user,
+        initial=_quiz_question_initial(question),
+    )
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            quiz = PracticeQuiz.objects.select_for_update().get(pk=pk, user=request.user)
+            if quiz.attempts.filter(user=request.user).exists():
+                messages.error(request, "Questions are locked after the first attempt to preserve its result history.")
+            else:
+                question = get_object_or_404(PracticeQuestion, pk=question_pk, quiz=quiz)
+                _save_practice_question(quiz, form, question)
+                messages.success(request, "Question updated.")
+        return redirect("practice-quiz", pk=pk)
+    return render(request, "dashboard/practice_question_form.html", {
+        "quiz": question.quiz, "form": form, "heading": "Edit a question",
+    })
+
+
+@login_required
+@require_POST
+def practice_question_delete(request, pk, question_pk):
+    with transaction.atomic():
+        quiz = get_object_or_404(
+            PracticeQuiz.objects.select_for_update(), pk=pk, user=request.user,
+        )
+        question = get_object_or_404(PracticeQuestion, pk=question_pk, quiz=quiz)
+        if quiz.attempts.filter(user=request.user).exists():
+            messages.error(request, "Questions are locked after the first attempt to preserve its result history.")
+        elif quiz.questions.count() <= 1:
+            messages.error(request, "A quiz must keep at least one question.")
+        else:
+            question.delete()
+            messages.success(request, "Question deleted.")
+    return redirect("practice-quiz", pk=pk)
 
 
 def _quiz_attempt_history(quiz, user, limit=10):
@@ -3391,39 +3701,42 @@ def _quiz_question_result(question, attempt):
 @login_required
 @require_http_methods(["GET", "POST"])
 def practice_quiz(request, pk):
-    quiz = get_object_or_404(PracticeQuiz.objects.prefetch_related("questions"), pk=pk, user=request.user)
-    questions = list(quiz.questions.all())
+    quiz = get_object_or_404(PracticeQuiz, pk=pk, user=request.user)
     if request.method == "POST":
         submission_key = request.POST.get("submission_key", "")
         if len(submission_key) != 32 or not submission_key.isalnum():
             return HttpResponseBadRequest("Invalid attempt submission key.")
-        answers, score = {}, 0
-        for question in questions:
-            field_name = f"question_{question.pk}"
-            if question.question_type == "multiple_select":
-                values = request.POST.getlist(field_name)
-                if (not values or any(not value.isdecimal() for value in values)
-                        or len(values) != len(set(values))
-                        or any(int(value) not in range(len(question.choices)) for value in values)):
-                    return HttpResponseBadRequest("Select one or more listed answers.")
-                answer = sorted(int(value) for value in values)
-                answers[str(question.pk)] = answer
-                score += answer == sorted(question.correct_indices)
-                continue
-            value = request.POST.get(field_name, "")
-            if question.question_type in {"short_answer", "fill_in_blank"}:
-                if not value.strip() or len(value) > 2000:
-                    return HttpResponseBadRequest("Enter a text answer of up to 2,000 characters.")
-                answers[str(question.pk)] = value
-                normalized = value.strip().casefold()
-                score += normalized in {choice.strip().casefold() for choice in question.choices}
-            else:
-                if not value.isdecimal() or int(value) not in range(len(question.choices)):
-                    return HttpResponseBadRequest("Answer each question with a listed choice.")
-                answer = int(value)
-                answers[str(question.pk)] = answer
-                score += answer == question.correct_index
         with transaction.atomic():
+            quiz = get_object_or_404(
+                PracticeQuiz.objects.select_for_update(), pk=pk, user=request.user,
+            )
+            questions = list(quiz.questions.all())
+            answers, score = {}, 0
+            for question in questions:
+                field_name = f"question_{question.pk}"
+                if question.question_type == "multiple_select":
+                    values = request.POST.getlist(field_name)
+                    if (not values or any(not value.isdecimal() for value in values)
+                            or len(values) != len(set(values))
+                            or any(int(value) not in range(len(question.choices)) for value in values)):
+                        return HttpResponseBadRequest("Select one or more listed answers.")
+                    answer = sorted(int(value) for value in values)
+                    answers[str(question.pk)] = answer
+                    score += answer == sorted(question.correct_indices)
+                    continue
+                value = request.POST.get(field_name, "")
+                if question.question_type in {"short_answer", "fill_in_blank"}:
+                    if not value.strip() or len(value) > 2000:
+                        return HttpResponseBadRequest("Enter a text answer of up to 2,000 characters.")
+                    answers[str(question.pk)] = value
+                    normalized = value.strip().casefold()
+                    score += normalized in {choice.strip().casefold() for choice in question.choices}
+                else:
+                    if not value.isdecimal() or int(value) not in range(len(question.choices)):
+                        return HttpResponseBadRequest("Answer each question with a listed choice.")
+                    answer = int(value)
+                    answers[str(question.pk)] = answer
+                    score += answer == question.correct_index
             QuizAttempt.objects.get_or_create(
                 quiz=quiz, user=request.user, submission_key=submission_key,
                 defaults={"answers": answers, "score": score, "question_count": len(questions)},
@@ -3431,6 +3744,7 @@ def practice_quiz(request, pk):
         attempt = QuizAttempt.objects.get(quiz=quiz, user=request.user, submission_key=submission_key)
         return render(request, "dashboard/practice_quiz_result.html", {
             "quiz": quiz, "attempt": attempt,
+            "show_answers": quiz.show_answers_on_results,
             "attempt_history": _quiz_attempt_history(quiz, request.user),
             "has_text_answer": any(question.question_type in {"short_answer", "fill_in_blank"} for question in questions),
             "results": [
@@ -3438,9 +3752,13 @@ def practice_quiz(request, pk):
                 for question in questions
             ],
         })
+    questions = list(quiz.questions.all())
     return render(request, "dashboard/practice_quiz.html", {
         "quiz": quiz, "questions": questions, "submission_key": uuid.uuid4().hex,
+        "quiz_timer_seconds": (quiz.time_limit_minutes * 60 if quiz.time_limit_minutes else 0),
         "attempt_history": _quiz_attempt_history(quiz, request.user),
+        "questions_locked": quiz.attempts.filter(user=request.user).exists(),
+        "can_add_question": len(questions) < MAX_QUESTIONS_PER_QUIZ,
     })
 
 
@@ -3512,6 +3830,39 @@ def study_mode(request):
     })
 
 
+def _due_flashcard_review_plan_count(user, now, preferences):
+    current_timezone = timezone.get_current_timezone()
+    today = timezone.localdate(now)
+    first_review = FlashcardReview.objects.filter(
+        card_id=OuterRef("card_id"),
+    ).order_by("reviewed_at", "pk")
+    todays_reviews = FlashcardReview.objects.filter(card__user=user).annotate(
+        local_review_date=TruncDate("reviewed_at", tzinfo=current_timezone),
+        first_review_id=Subquery(first_review.values("pk")[:1]),
+        first_review_date=TruncDate(
+            Subquery(first_review.values("reviewed_at")[:1]), tzinfo=current_timezone,
+        ),
+    ).filter(local_review_date=today)
+    reviews_completed_today = todays_reviews.exclude(
+        Q(pk=F("first_review_id"), first_review_date=today)
+    ).count()
+    remaining_today = max(0, preferences.daily_review_target - reviews_completed_today)
+
+    first_review_for_card = FlashcardReview.objects.filter(
+        card_id=OuterRef("pk"),
+    ).order_by("reviewed_at", "pk").values("pk")[:1]
+    due_reviews = Flashcard.objects.filter(
+        user=user, is_archived=False, is_suspended=False, due_at__lte=now,
+    ).filter(
+        Q(buried_until__isnull=True) | Q(buried_until__lte=now),
+    ).annotate(first_review_id=Subquery(first_review_for_card)).exclude(
+        first_review_id__isnull=True,
+    ).count()
+    if remaining_today:
+        return min(due_reviews, remaining_today), 0
+    return min(due_reviews, preferences.daily_review_target), 1
+
+
 def _study_plan_context(user, rejected_keys=()):
     now = timezone.localtime()
     horizon_end = now + timedelta(days=15)
@@ -3538,6 +3889,28 @@ def _study_plan_context(user, rejected_keys=()):
         available_end=preferences.preferred_study_end,
         horizon_days=14,
     )
+    review_count, earliest_review_day = _due_flashcard_review_plan_count(
+        user, timezone.now(), preferences,
+    )
+    review_session_exists = any(
+        event.title == "Flashcard review session" and event.ends_at > timezone.now()
+        for event in events
+    )
+    if review_count and not review_session_exists:
+        review_suggestion = build_flashcard_review_suggestion(
+            user_id=user.pk,
+            review_count=review_count,
+            events=events,
+            existing_suggestions=suggestions,
+            now=now,
+            zone=timezone.get_current_timezone(),
+            available_start=preferences.preferred_study_start,
+            available_end=preferences.preferred_study_end,
+            horizon_days=14,
+            earliest_day_offset=earliest_review_day,
+        )
+        if review_suggestion:
+            suggestions.append(review_suggestion)
     planned_minutes = {}
     for event in events:
         if event.planned_task_id:
@@ -3639,11 +4012,26 @@ def accept_study_plan_suggestion(request):
             )
             source_field = "planned_homework"
             source_filter = {"planned_homework": source}
+        elif payload.get("kind") == "flashcard_review":
+            source = None
+            source_field = None
+            source_filter = None
+            preferences, _created = UserPreferences.objects.get_or_create(user=request.user)
+            current_review_count, _review_offset = _due_flashcard_review_plan_count(
+                request.user, timezone.now(), preferences,
+            )
+            if payload.get("item") != current_review_count or current_review_count < 1:
+                raise ValueError("The due review queue changed. Generate a fresh study plan.")
         else:
             raise ValueError("This suggestion has an invalid work type.")
-        if source.due is None or source.due.isoformat() != payload.get("due"):
-            raise ValueError("The deadline changed. Generate a fresh plan.")
-        due_at = source.due
+        if source is not None:
+            if source.due is None or source.due.isoformat() != payload.get("due"):
+                raise ValueError("The deadline changed. Generate a fresh plan.")
+            due_at = source.due
+        else:
+            due_at = datetime.fromisoformat(payload["due"])
+            if timezone.is_naive(due_at) or due_at <= timezone.now():
+                raise ValueError("This flashcard review suggestion has expired.")
         starts_at = datetime.fromisoformat(payload["start"])
         ends_at = datetime.fromisoformat(payload["end"])
         minutes = int(payload["minutes"])
@@ -3653,10 +4041,12 @@ def accept_study_plan_suggestion(request):
             or starts_at < timezone.now() or ends_at > due_at - timedelta(hours=12)
         ):
             raise ValueError("This suggested time is no longer valid.")
-        planned_total = CalendarEvent.objects.filter(
-            user=request.user, **source_filter
-        ).aggregate(total=Sum("planned_minutes"))["total"] or 0
-        if planned_total + minutes > source.estimated_minutes:
+        planned_total = 0
+        if source_filter:
+            planned_total = CalendarEvent.objects.filter(
+                user=request.user, **source_filter,
+            ).aggregate(total=Sum("planned_minutes"))["total"] or 0
+        if source is not None and planned_total + minutes > source.estimated_minutes:
             raise ValueError("The planned effort changed. Generate a fresh plan.")
         preferences, _created = UserPreferences.objects.get_or_create(user=request.user)
         available_start = preferences.preferred_study_start or time(9, 0)
@@ -3681,14 +4071,15 @@ def accept_study_plan_suggestion(request):
                 ):
                     raise ValueError("Your calendar changed and this time now overlaps another event.")
         defaults = {
-            "title": f"Study: {source.title}",
+            "title": f"Study: {source.title}" if source is not None else "Flashcard review session",
             "description": payload["reason"],
             "category": "other",
             "starts_at": starts_at,
             "ends_at": ends_at,
             "planned_minutes": minutes,
-            source_field: source,
         }
+        if source_field:
+            defaults[source_field] = source
         with transaction.atomic():
             event, created = CalendarEvent.objects.get_or_create(
                 user=request.user, study_plan_key=payload["key"], defaults=defaults

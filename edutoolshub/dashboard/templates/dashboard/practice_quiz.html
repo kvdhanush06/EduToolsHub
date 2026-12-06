@@ -1,8 +1,33 @@
 {% extends 'dashboard/base.html' %}
+{% load static %}
 {% block title %}{{ quiz.title }} - EduToolsHub{% endblock title %}
 {% block content %}
 <main class="container py-4"><h1 class="h2">{{ quiz.title }}</h1>
     {% if quiz.source_note %}<p class="text-muted">Source note: <a href="{% url 'notes-detail' quiz.source_note.pk %}">{{ quiz.source_note.title }}</a></p>{% endif %}
+    <p class="small text-muted">{{ quiz.get_difficulty_display }} · {{ questions|length }} question{{ questions|length|pluralize }}{% if quiz.time_limit_minutes %} · {{ quiz.time_limit_minutes }}-minute optional practice timer{% endif %}</p>
+    <section class="border rounded p-3 mb-4" aria-labelledby="question-management-heading">
+        <h2 class="h5" id="question-management-heading">Quiz questions</h2>
+        {% if questions_locked %}<p class="text-muted">Questions are locked after the first attempt to preserve result history.</p>
+        {% elif can_add_question %}<p><a class="btn btn-outline-primary btn-sm" href="{% url 'practice-question-add' quiz.pk %}">Add a question</a></p>
+        {% else %}<p class="text-muted">This quiz has reached the 100-question limit.</p>{% endif %}
+        <ol>
+            {% for question in questions %}<li class="mb-2">{{ question.prompt }}
+                {% if not questions_locked %}<a class="ms-2" href="{% url 'practice-question-edit' quiz.pk question.pk %}">Edit</a>
+                {% if questions|length > 1 %}<form class="d-inline" method="post" action="{% url 'practice-question-delete' quiz.pk question.pk %}">{% csrf_token %}<button class="btn btn-link btn-sm text-danger" type="submit">Delete</button></form>{% endif %}{% endif %}
+            </li>{% endfor %}
+        </ol>
+    </section>
+    {% if quiz_timer_seconds %}<section class="border rounded p-3 mb-3" data-practice-timer data-duration-seconds="{{ quiz_timer_seconds }}" aria-labelledby="practice-timer-heading">
+        <h2 class="h6" id="practice-timer-heading">Practice timer</h2>
+        <p class="mb-2">This timer is a pacing aid. It never submits your answers. You can pause or turn it off at any time.</p>
+        <div data-timer-controls>
+            <p>Time remaining: <time data-timer-display>{{ quiz.time_limit_minutes }}:00</time></p>
+            <button class="btn btn-sm btn-outline-secondary" type="button" data-timer-pause>Pause timer</button>
+            <button class="btn btn-sm btn-outline-secondary" type="button" data-timer-disable>Turn off timer</button>
+            <p class="small text-muted mb-0" data-timer-expired role="status" hidden>Timer finished. Take the time you need to complete or review your answers.</p>
+        </div>
+        <p class="small text-muted mb-0" data-timer-disabled role="status" hidden>Timer turned off. Take the time you need to complete or review your answers.</p>
+    </section>{% endif %}
     <form method="post">{% csrf_token %}<input type="hidden" name="submission_key" value="{{ submission_key }}">
     {% for question in questions %}<fieldset class="border rounded p-3 mb-3"><legend class="h5">{{ forloop.counter }}. {{ question.prompt }}</legend>
         {% if question.question_type == 'short_answer' or question.question_type == 'fill_in_blank' %}<label class="form-label" for="answer-{{ question.pk }}">{% if question.question_type == 'fill_in_blank' %}Fill in the blank{% else %}Your answer{% endif %}</label><input class="form-control" type="text" id="answer-{{ question.pk }}" name="question_{{ question.pk }}" maxlength="2000" required autocomplete="off">
@@ -14,4 +39,5 @@
     </fieldset>{% endfor %}<button class="btn btn-primary" type="submit">Submit answers</button></form>
     {% include 'dashboard/_quiz_attempt_history.html' %}
 </main>
+{% if quiz_timer_seconds %}<script defer src="{% static 'js/practice-quiz-timer.js' %}"></script>{% endif %}
 {% endblock content %}

@@ -16,6 +16,7 @@ from .models import (
     NoteFolder,
     Notes,
     PracticeQuestion,
+    PracticeQuiz,
     StudyGoal,
     StudySession,
     Todo,
@@ -25,6 +26,10 @@ from .models import (
 
 
 class PracticeQuizForm(forms.Form):
+    TIMER_CHOICES = [("", "No timer")] + [
+        (str(minutes), f"{minutes} minutes")
+        for minutes in (5, 10, 15, 20, 30, 45, 60, 90, 120, 180)
+    ]
     question_format = forms.ChoiceField(
         choices=[
             ("multiple_choice", "Multiple choice"),
@@ -37,6 +42,11 @@ class PracticeQuizForm(forms.Form):
     )
     title = forms.CharField(max_length=160)
     source_note = forms.ModelChoiceField(queryset=Notes.objects.none(), required=False)
+    difficulty = forms.ChoiceField(choices=PracticeQuiz.DIFFICULTY_CHOICES, initial="unspecified")
+    time_limit_minutes = forms.ChoiceField(choices=TIMER_CHOICES, required=False, initial="")
+    show_answers_on_results = forms.BooleanField(
+        required=False, initial=True, label="Show correct answers and explanations after submission",
+    )
     prompt = forms.CharField(max_length=1000, help_text="For fill-in-the-blank, include ____ where the missing answer belongs.", widget=forms.Textarea(attrs={"rows": 2}))
     choices = forms.CharField(max_length=1000, required=False, label="Choices or accepted answers", help_text="Multiple choice or multiple select: enter 2–6 choices, one per line. Short answer or fill-in-the-blank: enter 1–6 accepted answers, one per line. True or false: leave blank.", widget=forms.Textarea(attrs={"rows": 4}))
     correct_index = forms.IntegerField(min_value=1, required=False, help_text="For multiple choice, number the correct choice from 1. Multiple select uses the separate list field.")
@@ -50,7 +60,8 @@ class PracticeQuizForm(forms.Form):
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["source_note"].queryset = Notes.objects.filter(user=user, is_archived=False).order_by("title", "pk")
+        if "source_note" in self.fields:
+            self.fields["source_note"].queryset = Notes.objects.filter(user=user, is_archived=False).order_by("title", "pk")
 
     def clean_choices(self):
         question_format = self.data.get("question_format") or "multiple_choice"
@@ -68,6 +79,10 @@ class PracticeQuizForm(forms.Form):
         ):
             raise forms.ValidationError("Enter 1–6 distinct accepted answers for text-answer formats, or 2–6 distinct choices for selection formats.")
         return choices
+
+    def clean_time_limit_minutes(self):
+        value = self.cleaned_data["time_limit_minutes"]
+        return int(value) if value else None
 
     def clean(self):
         cleaned = super().clean()
@@ -116,6 +131,14 @@ class PracticeQuizForm(forms.Form):
         elif question_format == "multiple_choice" and choices is not None and correct_index is not None and correct_index > len(choices):
             self.add_error("correct_index", "Choose a number that matches an answer choice.")
         return cleaned
+
+
+class PracticeQuestionForm(PracticeQuizForm):
+    title = None
+    source_note = None
+    difficulty = None
+    time_limit_minutes = None
+    show_answers_on_results = None
 
 
 class CalendarImportForm(forms.Form):
@@ -245,6 +268,63 @@ class AIFlashcardApprovalForm(forms.Form):
     subject = forms.CharField(max_length=80, required=False)
 
 
+class AIQuizApprovalForm(forms.Form):
+    title = forms.CharField(max_length=160)
+    approve = forms.BooleanField(required=True, label="I reviewed and approve this quiz")
+
+    def __init__(self, *args, questions, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.question_count = len(questions)
+        for index, question in enumerate(questions):
+            self.fields[f"prompt_{index}"] = forms.CharField(
+                max_length=1000, initial=question["prompt"],
+                label=f"Question {index + 1}", widget=forms.Textarea(attrs={"rows": 2}),
+            )
+            self.fields[f"choices_{index}"] = forms.CharField(
+                max_length=1200, initial="\n".join(question["choices"]),
+                label=f"Choices for question {index + 1}",
+                help_text="Enter one answer choice per line.",
+                widget=forms.Textarea(attrs={"rows": 4}),
+            )
+            self.fields[f"correct_{index}"] = forms.IntegerField(
+                min_value=1, initial=question["correct_index"] + 1,
+                label=f"Correct choice number for question {index + 1}",
+            )
+            self.fields[f"explanation_{index}"] = forms.CharField(
+                max_length=2000, required=False, initial=question["explanation"],
+                label=f"Explanation for question {index + 1}",
+                widget=forms.Textarea(attrs={"rows": 2}),
+            )
+
+    def clean(self):
+        cleaned = super().clean()
+        questions = []
+        for index in range(self.question_count):
+            prompt = cleaned.get(f"prompt_{index}", "").strip()
+            choices = [
+                choice.strip()
+                for choice in cleaned.get(f"choices_{index}", "").splitlines()
+                if choice.strip()
+            ]
+            correct_number = cleaned.get(f"correct_{index}")
+            if (
+                not 2 <= len(choices) <= 6
+                or any(len(choice) > 200 for choice in choices)
+                or len({choice.casefold() for choice in choices}) != len(choices)
+            ):
+                self.add_error(f"choices_{index}", "Enter 2–6 distinct choices of 200 characters or fewer, one per line.")
+            elif correct_number and correct_number > len(choices):
+                self.add_error(f"correct_{index}", "Choose a number matching one of the choices.")
+            questions.append({
+                "prompt": prompt,
+                "choices": choices,
+                "correct_index": (correct_number - 1) if correct_number else None,
+                "explanation": cleaned.get(f"explanation_{index}", "").strip(),
+            })
+        cleaned["questions"] = questions
+        return cleaned
+
+
 class UserPreferencesForm(forms.ModelForm):
     timezone = forms.ChoiceField(choices=[])
     reminder_minutes = forms.IntegerField(min_value=5, max_value=10080, required=False)
@@ -334,7 +414,7 @@ class AIQuestionForm(forms.Form):
         choices=AIStudyJob.RESPONSE_STYLE_CHOICES,
         initial="clear", required=False,
         label="Answer style",
-        help_text="Summarize, key-concept, and draft-card styles require a selected note with text.",
+        help_text="Note summaries, concepts, cards, and quiz drafts require a selected note with text.",
         widget=forms.Select(attrs={"class": "form-select"}),
     )
 
@@ -349,7 +429,7 @@ class AIQuestionForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
-        if cleaned.get("response_style") in {"summarize_note", "key_concepts", "flashcard_draft"}:
+        if cleaned.get("response_style") in {"summarize_note", "key_concepts", "flashcard_draft", "quiz_draft"}:
             note = cleaned.get("context_note")
             if note is None:
                 self.add_error("context_note", "Select a note for this transformation.")

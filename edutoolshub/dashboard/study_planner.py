@@ -2,6 +2,7 @@
 
 from datetime import datetime, time, timedelta
 import hashlib
+from types import SimpleNamespace
 
 from django.utils import timezone
 
@@ -47,6 +48,7 @@ def _study_candidates(tasks, assignments, events):
 def _candidate_slots(
     *, due_at, priority, item_kind, work_item, already_planned, now, zone,
     horizon_days, slot_minutes, available_start, available_end, blocked,
+    earliest_day_offset=0,
 ):
     deadline = due_at.astimezone(zone)
     schedule_by = deadline - timedelta(hours=12)
@@ -56,7 +58,7 @@ def _candidate_slots(
 
     suggested_slots = []
     remaining = effort
-    for offset in range(horizon_days + 1):
+    for offset in range(earliest_day_offset, horizon_days + 1):
         if remaining <= 0:
             break
         day = now.date() + timedelta(days=offset)
@@ -144,6 +146,62 @@ def _candidate_slots(
     for slot in suggested_slots:
         blocked.remove((slot["starts_at"], slot["ends_at"]))
     return []
+
+
+def build_flashcard_review_suggestion(
+    *, user_id, review_count, events, existing_suggestions, now, zone,
+    available_start=None, available_end=None, horizon_days=14,
+    earliest_day_offset=0,
+):
+    """Suggest one safe calendar slot for a bounded due-review queue."""
+    if review_count <= 0:
+        return None
+    available_start = available_start or time(9, 0)
+    available_end = available_end or time(17, 0)
+    if available_end <= available_start or not 0 <= earliest_day_offset <= horizon_days <= 31:
+        return None
+
+    now = now.astimezone(zone)
+    due_at = _unique_local_datetime(
+        datetime.combine(now.date() + timedelta(days=horizon_days + 1), time.min), zone,
+    )
+    review_minutes = min(50, max(15, review_count * 2))
+    work_item = SimpleNamespace(
+        pk=review_count,
+        user_id=user_id,
+        title="Flashcard review session",
+        mastery_rating=0,
+        estimated_minutes=review_minutes,
+    )
+    range_end = _unique_local_datetime(
+        datetime.combine(now.date() + timedelta(days=horizon_days + 1), time.min), zone,
+    )
+    blocked = _blocked_event_ranges(events, now, range_end, zone)
+    for suggestion in existing_suggestions:
+        blocked.append((suggestion["starts_at"], suggestion["ends_at"]))
+    suggestions = _candidate_slots(
+        due_at=due_at,
+        priority=1,
+        item_kind="flashcard_review",
+        work_item=work_item,
+        already_planned=0,
+        now=now,
+        zone=zone,
+        horizon_days=horizon_days,
+        slot_minutes=60,
+        available_start=available_start,
+        available_end=available_end,
+        blocked=blocked,
+        earliest_day_offset=earliest_day_offset,
+    )
+    if suggestions:
+        suggestions[0]["reason"] = (
+            f"{review_count} due review cards fit the daily review target; "
+            f"the session reserves about {review_minutes} minutes at two minutes per card, "
+            "with a 15-minute minimum and a 50-minute cap"
+        )
+        return suggestions[0]
+    return None
 
 
 def build_study_plan(

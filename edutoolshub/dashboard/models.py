@@ -538,6 +538,7 @@ class AIStudyJob(models.Model):
         ("summarize_note", "Summarize selected note"),
         ("key_concepts", "Extract key concepts"),
         ("flashcard_draft", "Generate draft flashcards"),
+        ("quiz_draft", "Generate draft quiz questions"),
     ]
     STATUS_CHOICES = [
         ("pending", "Pending"),
@@ -822,10 +823,24 @@ class FlashcardReview(models.Model):
 
 
 class PracticeQuiz(models.Model):
+    DIFFICULTY_CHOICES = [
+        ("unspecified", "Not specified"),
+        ("easy", "Easy"),
+        ("medium", "Medium"),
+        ("hard", "Hard"),
+    ]
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="practice_quizzes")
     title = models.CharField(max_length=160)
     source_note = models.ForeignKey(Notes, null=True, blank=True, on_delete=models.SET_NULL, related_name="practice_quizzes")
+    difficulty = models.CharField(max_length=16, choices=DIFFICULTY_CHOICES, default="unspecified")
+    time_limit_minutes = models.PositiveSmallIntegerField(null=True, blank=True)
+    show_answers_on_results = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    def clean(self):
+        super().clean()
+        if self.time_limit_minutes is not None and not 1 <= self.time_limit_minutes <= 180:
+            raise ValidationError({"time_limit_minutes": "Choose a timer from 1 to 180 minutes."})
 
     class Meta:
         ordering = ["-created_at", "-pk"]

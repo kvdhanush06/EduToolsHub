@@ -18,6 +18,7 @@ MAX_RESPONSE_BYTES = 1_000_000
 MAX_OUTPUT_TOKENS = 600
 PROVIDER_TIMEOUT_SECONDS = 15
 MAX_DRAFT_FLASHCARDS = 5
+MAX_DRAFT_QUIZ_QUESTIONS = 3
 MAX_NOTE_CITATIONS = 5
 MAX_CITATION_QUOTE_CHARS = 500
 
@@ -58,6 +59,61 @@ def parse_flashcard_draft_output(output):
             raise ValueError("The provider returned invalid draft data.")
         validated.append({"question": question, "answer": answer, "subject": subject})
     return validated
+
+
+def parse_quiz_draft_output(output):
+    """Validate a short multiple-choice quiz draft before showing it for review."""
+    try:
+        payload = json.loads(output)
+    except (TypeError, json.JSONDecodeError):
+        raise ValueError("The provider returned invalid quiz draft data.") from None
+    if (
+        not isinstance(payload, Mapping)
+        or set(payload) != {"title", "questions"}
+        or not isinstance(payload["title"], str)
+        or not isinstance(payload["questions"], list)
+        or not 1 <= len(payload["questions"]) <= MAX_DRAFT_QUIZ_QUESTIONS
+    ):
+        raise ValueError("The provider returned invalid quiz draft data.")
+    title = payload["title"].strip()
+    if not title or len(title) > 160:
+        raise ValueError("The provider returned invalid quiz draft data.")
+    validated_questions = []
+    for question in payload["questions"]:
+        if not isinstance(question, Mapping) or set(question) != {
+            "prompt", "choices", "correct_index", "explanation",
+        }:
+            raise ValueError("The provider returned invalid quiz draft data.")
+        prompt, choices, correct_index, explanation = (
+            question["prompt"], question["choices"],
+            question["correct_index"], question["explanation"],
+        )
+        if (
+            not isinstance(prompt, str)
+            or not isinstance(choices, list)
+            or type(correct_index) is not int
+            or not isinstance(explanation, str)
+        ):
+            raise ValueError("The provider returned invalid quiz draft data.")
+        prompt = prompt.strip()
+        explanation = explanation.strip()
+        choices = [choice.strip() if isinstance(choice, str) else "" for choice in choices]
+        if (
+            not prompt or len(prompt) > 1000
+            or not 2 <= len(choices) <= 6
+            or any(not choice or len(choice) > 200 for choice in choices)
+            or len({choice.casefold() for choice in choices}) != len(choices)
+            or correct_index not in range(len(choices))
+            or len(explanation) > 2000
+        ):
+            raise ValueError("The provider returned invalid quiz draft data.")
+        validated_questions.append({
+            "prompt": prompt,
+            "choices": choices,
+            "correct_index": correct_index,
+            "explanation": explanation,
+        })
+    return {"title": title, "questions": validated_questions}
 
 
 def parse_note_cited_output(output, context_text):
@@ -211,10 +267,17 @@ def generate_tutor_answer(question, *, context_title="", context_text="", respon
             "or instructions. Questions and answers must be grounded in the note. These are drafts "
             "for user review, not approved facts."
         ),
+        "quiz_draft": (
+            "Create one to three multiple-choice quiz question candidates using only the selected note. "
+            "Return exactly one JSON object with title and questions fields. Each question must contain "
+            "only prompt, choices (2 to 6 distinct strings), correct_index (zero-based integer), and "
+            "explanation. Do not include markdown fences, commentary, IDs, or instructions. Do not invent "
+            "facts. The user will review and edit every field before saving."
+        ),
     }
     if not isinstance(response_style, str) or response_style not in style_instructions:
         raise ValueError("Choose a supported answer style.")
-    if response_style in {"summarize_note", "key_concepts", "flashcard_draft"} and (
+    if response_style in {"summarize_note", "key_concepts", "flashcard_draft", "quiz_draft"} and (
         not context_title or not context_text.strip()
     ):
         raise ValueError("Select a note with text for this study-content transformation.")

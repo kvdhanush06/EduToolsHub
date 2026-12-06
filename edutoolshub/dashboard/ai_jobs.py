@@ -12,6 +12,7 @@ from .ai_services import (
     generate_tutor_answer,
     parse_flashcard_draft_output,
     parse_note_cited_output,
+    parse_quiz_draft_output,
 )
 from .models import AIStudyJob
 
@@ -70,6 +71,9 @@ def process_ai_tutor_jobs(limit=10):
                 answer = json.dumps(
                     {"cards": parse_flashcard_draft_output(answer)}, ensure_ascii=False,
                 )
+                citations = []
+            elif job.response_style == "quiz_draft":
+                answer = json.dumps(parse_quiz_draft_output(answer), ensure_ascii=False)
                 citations = []
             elif job.response_style in {"summarize_note", "key_concepts"}:
                 answer, citations = parse_note_cited_output(answer, job.context_text)

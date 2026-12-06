@@ -26,7 +26,7 @@
     {% if calendar_mode == "month" %}
     <div class="table-responsive">
         <table class="table table-bordered align-top">
-                    <caption class="visually-hidden">Academic events and task deadlines in {{ month_title }}</caption>
+                    <caption class="visually-hidden">Academic events, task deadlines, and homework due dates in {{ month_title }}</caption>
             <thead>
                 <tr>
                     <th scope="col">Monday</th><th scope="col">Tuesday</th>
@@ -51,6 +51,9 @@
                             {% endfor %}
                         </ul>
                         {% else %}<span class="visually-hidden">No tasks due</span>{% endif %}
+                        {% if day.homework %}<ul class="list-unstyled mb-0 border-top mt-2 pt-2" aria-label="Homework due">
+                            {% for assignment in day.homework %}<li class="mb-2"><a href="{% url 'edit-homework' assignment.pk %}">{{ assignment.title }}</a><small class="d-block">{{ assignment.subject }}{% if assignment.course %} · {{ assignment.course }}{% endif %}{% if assignment.is_finished %} · Complete{% else %} · Due {{ assignment.due|date:"g:i A" }}{% endif %}</small></li>{% endfor %}
+                        </ul>{% endif %}
                         {% if day.events %}<ul class="list-unstyled mb-0 border-top mt-2 pt-2" aria-label="Calendar events">
                             {% for event in day.events %}<li class="mb-2"><a href="{% url 'calendar-event-edit' event.pk %}" draggable="true" data-calendar-event="true" data-reschedule-url="{% url 'calendar-event-reschedule' event.pk %}" aria-describedby="calendar-move-help"><strong>{{ event.title }}</strong></a><small class="d-block">{{ event.get_category_display }}{% if not event.is_all_day %} · {{ event.starts_at|date:"g:i A" }}{% endif %}</small>
                                 <form method="post" action="{% url 'calendar-event-delete' event.pk %}">{% csrf_token %}<button class="btn btn-sm btn-link text-danger p-0" type="submit">Delete event</button></form></li>{% endfor %}
@@ -63,11 +66,12 @@
         </table>
     </div>
     {% else %}
-    <section aria-label="Tasks and events this {{ calendar_mode }}">
+    <section aria-label="Tasks, homework, and events this {{ calendar_mode }}">
         {% for day in days %}<article class="border rounded p-3 mb-3" data-calendar-date="{{ day.date|date:'Y-m-d' }}"><h3 class="h5">{{ day.date|date:"l, F j" }}</h3>
             {% if day.tasks %}<h4 class="h6">Tasks</h4><ul>{% for task in day.tasks %}<li><a href="{% url 'edit-todo' task.pk %}">{{ task.title }}</a>{% if task.due %} · {{ task.due|date:"g:i A" }}{% endif %} · {{ task.get_priority_display }}</li>{% endfor %}</ul>{% endif %}
+            {% if day.homework %}<h4 class="h6">Homework due</h4><ul>{% for assignment in day.homework %}<li><a href="{% url 'edit-homework' assignment.pk %}">{{ assignment.title }}</a> · {{ assignment.subject }}{% if assignment.course %} · {{ assignment.course }}{% endif %} · {{ assignment.due|date:"g:i A" }}{% if assignment.is_finished %} · Complete{% endif %}</li>{% endfor %}</ul>{% endif %}
             {% if day.events %}<h4 class="h6">Events</h4><ul>{% for event in day.events %}<li><a href="{% url 'calendar-event-edit' event.pk %}" draggable="true" data-calendar-event="true" data-reschedule-url="{% url 'calendar-event-reschedule' event.pk %}" aria-describedby="calendar-move-help">{{ event.title }}</a>{% if not event.is_all_day %} · {{ event.starts_at|date:"g:i A" }}{% endif %} · {{ event.get_category_display }}</li>{% endfor %}</ul>{% endif %}
-            {% if not day.tasks and not day.events %}<p class="text-muted mb-0">Nothing scheduled.</p>{% endif %}
+            {% if not day.tasks and not day.homework and not day.events %}<p class="text-muted mb-0">Nothing scheduled.</p>{% endif %}
         </article>{% endfor %}
     </section>
     {% endif %}

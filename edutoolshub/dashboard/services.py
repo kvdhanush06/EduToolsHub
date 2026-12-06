@@ -13,29 +13,30 @@ from requests.adapters import HTTPAdapter
 from requests.sessions import Session
 from urllib3.util.retry import Retry
 
-# The YouTube client passes ``proxies`` to httpx.post. Support that argument
-# across httpx versions while leaving ordinary requests on the original API.
-try:
-    import httpx
-
-    _httpx_post_original = getattr(httpx, "post")
-
-    def _httpx_post_compat(*args, **kwargs):
-        proxies = kwargs.pop("proxies", None)
-        if proxies:
-            with httpx.Client(proxies=proxies) as client:
-                return client.post(*args, **kwargs)
-        return _httpx_post_original(*args, **kwargs)
-
-    httpx.post = _httpx_post_compat
-except Exception:
-    # Keep this module importable if the optional compatibility hook is absent.
-    pass
-
-from youtubesearchpython import VideosSearch
-
 logger = logging.getLogger(__name__)
 
+# Older YouTube client versions pass ``proxies`` to httpx.post.
+try:
+    import httpx
+except ImportError:
+    httpx = None
+
+if httpx is not None:
+    try:
+        _httpx_post_original = httpx.post
+
+        def _httpx_post_compat(*args, **kwargs):
+            proxies = kwargs.pop("proxies", None)
+            if proxies:
+                with httpx.Client(proxies=proxies) as client:
+                    return client.post(*args, **kwargs)
+            return _httpx_post_original(*args, **kwargs)
+
+        httpx.post = _httpx_post_compat
+    except (AttributeError, TypeError) as error:
+        logger.warning("YouTube HTTP compatibility hook unavailable (%s)", type(error).__name__)
+
+from youtubesearchpython import VideosSearch
 
 def _provider_cache(maxsize, ttl_seconds=15 * 60):
     """Cache public provider results briefly without retaining old queries."""

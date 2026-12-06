@@ -1,4 +1,5 @@
-const CACHE_NAME = "edutoolshub-public-v2";
+const CACHE_PREFIX = "edutoolshub-public-";
+const CACHE_NAME = `${CACHE_PREFIX}v3`;
 const OFFLINE_URL = "/offline/";
 
 self.addEventListener("message", (event) => {
@@ -16,7 +17,9 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
       .then((keys) => {
-        const outdatedKeys = keys.filter((key) => key !== CACHE_NAME);
+        const outdatedKeys = keys.filter(
+          (key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME
+        );
         return Promise.all(outdatedKeys.map((key) => caches.delete(key)));
       })
       .then(() => self.clients.claim())
@@ -31,11 +34,15 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/static/")) {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
-        const cached = await cache.match(request);
-        if (cached) return cached;
-        const response = await fetch(request);
-        if (response.ok) await cache.put(request, response.clone());
-        return response;
+        try {
+          const response = await fetch(request);
+          if (response.ok) await cache.put(request, response.clone());
+          return response;
+        } catch (error) {
+          const cached = await cache.match(request);
+          if (cached) return cached;
+          throw error;
+        }
       })
     );
     return;

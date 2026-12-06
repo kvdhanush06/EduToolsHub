@@ -3,7 +3,7 @@
 {% block content %}
 <main class="container py-4">
     <h1 class="h2">Study plan</h1>
-    <p class="text-muted">Suggestions use your open task and assignment deadlines, priority, effort estimates, study hours, and calendar. They leave a 12-hour buffer before each deadline. Suggestions are estimates, not predictions. Nothing is added until you accept a suggestion.</p>
+    <p class="text-muted">Suggestions use your open task and assignment deadlines, due flashcard reviews, saved effort estimates, study hours, and calendar. Work sessions leave a 12-hour deadline buffer. Review time is estimated at two minutes per card, with a 15-minute minimum and 50-minute cap. Suggestions are estimates, not predictions. Nothing is added until you accept a suggestion.</p>
     <p><a class="btn btn-link px-0" href="{% url 'study-mode' %}">Back to study mode</a> · <a href="{% url 'preferences' %}">Change preferred study hours</a> · <a href="{% url 'todo-calendar' %}">Open calendar</a></p>
 
     <section aria-labelledby="suggested-study-title" class="mb-5">
@@ -14,12 +14,12 @@
                 <article class="list-group-item">
                     <h3 class="h5 mb-1">{{ suggestion.title }}</h3>
                     <p class="mb-2">
-                        {% if suggestion.kind == "task" %}Task{% else %}Assignment{% endif %}
+                        {% if suggestion.kind == "task" %}Task{% elif suggestion.kind == "assignment" %}Assignment{% else %}Flashcard reviews{% endif %}
                         · <time datetime="{{ suggestion.starts_at|date:'c' }}">{{ suggestion.starts_at|date:"D, M j, g:i A" }}</time>
                         – <time datetime="{{ suggestion.ends_at|date:'c' }}">{{ suggestion.ends_at|date:"g:i A" }}</time>
                         · {{ suggestion.minutes }} minutes
                     </p>
-                    <p class="small text-muted mb-2">{{ suggestion.reason }}. The duration is based on the effort estimate already saved for this item.</p>
+                    <p class="small text-muted mb-2">{{ suggestion.reason }}.{% if suggestion.kind != "flashcard_review" %} The duration is based on the effort estimate already saved for this item.{% endif %}</p>
                     <div class="d-flex flex-wrap gap-2">
                         <form method="post" action="{% url 'study-plan-accept' %}">
                             {% csrf_token %}<input type="hidden" name="suggestion" value="{{ suggestion.token }}">
@@ -34,7 +34,7 @@
             {% endfor %}
             </div>
         {% else %}
-            <p>No schedulable work was found in the next 14 days. Add deadlines and effort estimates to tasks or assignments, then check that your available study hours leave enough time before each deadline.</p>
+            <p>No schedulable task, assignment, or due-review work was found in the next 14 days. Add deadlines and effort estimates, then check that your available study hours leave enough time before each deadline.</p>
         {% endif %}
     </section>
 
