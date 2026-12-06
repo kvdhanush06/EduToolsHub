@@ -15,7 +15,10 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
+      .then((keys) => {
+        const outdatedKeys = keys.filter((key) => key !== CACHE_NAME);
+        return Promise.all(outdatedKeys.map((key) => caches.delete(key)));
+      })
       .then(() => self.clients.claim())
   );
 });

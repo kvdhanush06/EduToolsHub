@@ -2152,18 +2152,8 @@ def notification_read(request, pk):
     return redirect("notifications")
 
 
-@login_required
-def data_export(request):
-    """Download a JSON archive containing only the signed-in user's records."""
-    user = request.user
-    notes = Notes.objects.filter(user=user).prefetch_related(
-        "outgoing_links__target", "revisions", "attachments"
-    ).order_by("pk")
-    homeworks = HomeWork.objects.filter(user=user).prefetch_related("steps", "attachments").order_by("pk")
-    todos = Todo.objects.filter(user=user).prefetch_related(
-        "subtasks", "dependencies__prerequisite"
-    ).order_by("pk")
-    payload = {
+def _build_account_export_payload(user, notes, homeworks, todos):
+    return {
         "schema_version": 2,
         "exported_at": timezone.now().isoformat(),
         "account": {
@@ -2390,6 +2380,20 @@ def data_export(request):
             for job in AIStudyJob.objects.filter(user=user).order_by("created_at", "pk")
         ],
     }
+
+
+@login_required
+def data_export(request):
+    """Download a JSON archive containing only the signed-in user's records."""
+    user = request.user
+    notes = Notes.objects.filter(user=user).prefetch_related(
+        "outgoing_links__target", "revisions", "attachments"
+    ).order_by("pk")
+    homeworks = HomeWork.objects.filter(user=user).prefetch_related("steps", "attachments").order_by("pk")
+    todos = Todo.objects.filter(user=user).prefetch_related(
+        "subtasks", "dependencies__prerequisite"
+    ).order_by("pk")
+    payload = _build_account_export_payload(user, notes, homeworks, todos)
     response = HttpResponse(
         json.dumps(payload, ensure_ascii=False, indent=2),
         content_type="application/json",
