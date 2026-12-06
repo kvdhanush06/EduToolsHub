@@ -148,3 +148,18 @@ a:focus,.btn:focus{outline:3px solid rgba(14,165,167,.15);outline-offset:3px}
 /* Keep fenced-code flashcards readable on narrow screens while preserving indentation. */
 .card-code-block{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
 
+@media (prefers-reduced-motion: reduce) {
+  html,
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .card:hover {
+    transform: none !important;
+  }
+}
+

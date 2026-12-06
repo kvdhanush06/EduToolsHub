@@ -80,7 +80,9 @@ def build_study_plan(
                 # Do not invent an instant when a preferred wall time is skipped
                 # or repeated by a local daylight-saving transition.
                 continue
-            cursor = max(day_start, now)
+            # Keep enough lead time for the learner to accept a suggestion before
+            # its start time becomes stale during the normal page interaction.
+            cursor = max(day_start, now + timedelta(minutes=5))
             day_end = min(day_end, schedule_by)
             if cursor >= day_end:
                 continue
@@ -114,8 +116,8 @@ def build_study_plan(
                     cursor = next_start if next_start < day_end else day_end
                     continue
                 confidence = (
-                    f"self-rated confidence {mastery_rating}/5"
-                    if mastery_rating else "confidence not rated"
+                    f"self-rated confidence {item.mastery_rating}/5"
+                    if 1 <= item.mastery_rating <= 5 else "confidence not rated"
                 )
                 reason = (
                     f"Due {deadline.strftime('%b')} {deadline.day} · priority {priority}; "
@@ -131,9 +133,12 @@ def build_study_plan(
                     "ends_at": safe_end,
                     "reason": reason,
                 }
+                # Identify a suggestion by its source, local day, and sequence.
+                # Exact wall-clock values include the current second for today's
+                # first slot, which made a dismiss/accept token go stale on reload.
                 key_source = (
-                    f"{item.user_id}:{kind}:{item.pk}:{safe_start.isoformat()}:"
-                    f"{safe_end.isoformat()}:{duration}"
+                    f"{item.user_id}:{kind}:{item.pk}:{safe_start.date().isoformat()}:"
+                    f"{len(item_slots)}"
                 )
                 slot["study_plan_key"] = hashlib.sha256(key_source.encode("utf-8")).hexdigest()
                 item_slots.append(slot)

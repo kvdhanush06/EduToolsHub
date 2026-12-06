@@ -46,3 +46,4 @@ urlpatterns = [
 ] + static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
 
 handler404 = dash_views.custom_404
+handler500 = dash_views.custom_500

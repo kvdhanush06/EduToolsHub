@@ -85,6 +85,11 @@ def health(request):
 def custom_404(request, exception):
     return render(request, "404.html", status=404)
 
+
+def custom_500(request):
+    return render(request, "500.html", status=500)
+
+
 DATA_ARCHIVE_MODELS = [
     ("note_folders", NoteFolder),
     ("notes", Notes),
