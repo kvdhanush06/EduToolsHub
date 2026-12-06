@@ -6,12 +6,14 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from csp.constants import NONCE, NONE, SELF
+from django.core.management.utils import get_random_secret_key
 
 load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEBUG = os.environ.get("DEBUG", "False").strip().lower() == "true"
 IS_TESTING = "test" in sys.argv
+DATABASE_PATH_VALUE = os.environ.get("DATABASE_PATH", "").strip()
 AI_PROVIDER = os.environ.get("AI_PROVIDER", "openai_compatible").strip().lower()
 AI_API_BASE_URL = os.environ.get("AI_API_BASE_URL", "").strip()
 AI_API_KEY = os.environ.get("AI_API_KEY", "").strip()
@@ -26,11 +28,22 @@ if MAX_REQUEST_BODY_BYTES < MIN_REQUEST_BODY_BYTES:
     raise RuntimeError("MAX_REQUEST_BODY_BYTES must allow 100 MiB archives and multipart overhead")
 
 SECRET_KEY = os.environ.get("SECRET_KEY")
-if not SECRET_KEY:
-    if DEBUG or IS_TESTING:
-        SECRET_KEY = "django-insecure-local-development-only"
-    else:
-        raise RuntimeError("SECRET_KEY must be set when DEBUG=False")
+if DEBUG or IS_TESTING:
+    SECRET_KEY = SECRET_KEY or get_random_secret_key()
+elif not SECRET_KEY or len(SECRET_KEY) < 50:
+    raise RuntimeError("Production SECRET_KEY must be explicitly configured with at least 50 characters")
+
+if not DEBUG and not IS_TESTING and (
+    not DATABASE_PATH_VALUE or not Path(DATABASE_PATH_VALUE).is_absolute()
+):
+    raise RuntimeError("Production DATABASE_PATH must be an absolute persistent path outside the application tree")
+
+DATABASE_PATH = Path(DATABASE_PATH_VALUE or "local-development.sqlite3").expanduser()
+if not DATABASE_PATH.is_absolute():
+    DATABASE_PATH = BASE_DIR / DATABASE_PATH
+DATABASE_PATH = DATABASE_PATH.resolve()
+if not DEBUG and not IS_TESTING and BASE_DIR in DATABASE_PATH.parents:
+    raise RuntimeError("Production DATABASE_PATH must be outside the application tree")
 
 ALLOWED_HOSTS = [
     host.strip()
@@ -127,7 +140,7 @@ WSGI_APPLICATION = "edutoolshub.wsgi.application"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+        "NAME": DATABASE_PATH,
     }
 }
 

@@ -38,9 +38,9 @@ Set-Location edutoolshub
 ..\.venv\Scripts\python.exe manage.py runserver
 ```
 
-Then open `http://127.0.0.1:8000/`. The example `.env` is for local development only. Keep `.env` and all real credentials out of Git. Production requires a newly generated `SECRET_KEY`, `DEBUG=False`, exact `ALLOWED_HOSTS`, trusted HTTPS proxy configuration and persistent database/media storage.
+Then open `http://127.0.0.1:8000/`. The example `.env` is for local development only. Keep `.env` and all real credentials out of Git. Production requires a newly generated `SECRET_KEY` of at least 50 characters, `DEBUG=False`, exact `ALLOWED_HOSTS`, trusted HTTPS proxy configuration and persistent database/media storage.
 
-The checked-in application configures SQLite only. It has no PostgreSQL `DATABASE_URL` backend configuration. Do not use the local SQLite setup for an unreviewed multi-worker deployment; verify persistence, locking and backup/restore for the target environment first.
+The application configures SQLite only and has no PostgreSQL `DATABASE_URL` backend. Local development uses the ignored `local-development.sqlite3`. With `DEBUG=False`, set `DATABASE_PATH` to an absolute persistent database path outside the application tree; startup rejects a missing, relative or in-tree path. Do not use SQLite for an unreviewed multi-worker deployment; verify persistence, locking and backup/restore for the target environment first.
 
 ## Local checks
 

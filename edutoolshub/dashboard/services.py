@@ -2,6 +2,7 @@
 
 import functools
 import logging
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlsplit
@@ -34,6 +35,35 @@ except Exception:
 from youtubesearchpython import VideosSearch
 
 logger = logging.getLogger(__name__)
+
+
+def _provider_cache(maxsize, ttl_seconds=15 * 60):
+    """Cache public provider results briefly without retaining old queries."""
+    def decorate(function):
+        cached_function = functools.lru_cache(maxsize=maxsize)(function)
+        cache_lock = threading.Lock()
+        expiry_timer = None
+
+        def clear_expired_cache():
+            nonlocal expiry_timer
+            with cache_lock:
+                cached_function.cache_clear()
+                expiry_timer = None
+
+        @functools.wraps(function)
+        def wrapped(*args, **kwargs):
+            nonlocal expiry_timer
+            with cache_lock:
+                if expiry_timer is None:
+                    expiry_timer = threading.Timer(ttl_seconds, clear_expired_cache)
+                    expiry_timer.daemon = True
+                    expiry_timer.start()
+            return cached_function(*args, **kwargs)
+
+        wrapped.cache_clear = cached_function.cache_clear
+        return wrapped
+
+    return decorate
 
 
 def _http_url(value):
@@ -70,7 +100,7 @@ _session.mount("https://", adapter)
 _session.mount("http://", adapter)
 
 
-@functools.lru_cache(maxsize=256)
+@_provider_cache(maxsize=256)
 def search_youtube(query: str, limit: int = 10) -> List[Dict[str, Any]]:
     """Return a simplified list of YouTube search results.
 
@@ -121,11 +151,11 @@ def search_youtube(query: str, limit: int = 10) -> List[Dict[str, Any]]:
 
         return results
     except Exception as error:  # library may raise various runtime errors
-        logger.exception("YouTube search failed for %s: %s", normalized_query, error)
+        logger.warning("YouTube search failed (%s)", type(error).__name__)
         return []
 
 
-@functools.lru_cache(maxsize=256)
+@_provider_cache(maxsize=256)
 def search_books(
     query: str, limit: int = 10, timeout: int = DEFAULT_TIMEOUT
 ) -> List[Dict[str, Any]]:
@@ -164,11 +194,11 @@ def search_books(
             )
         return results
     except (requests.RequestException, ValueError) as error:
-        logger.exception("Books lookup failed for %s: %s", normalized_query, error)
+        logger.warning("Books lookup failed (%s)", type(error).__name__)
         return []
 
 
-@functools.lru_cache(maxsize=512)
+@_provider_cache(maxsize=512)
 def lookup_dictionary(word: str, timeout: int = DEFAULT_TIMEOUT) -> Dict[str, Any]:
     """Return dictionary details for `word` or an empty dict on failure."""
     if not isinstance(word, str):
@@ -197,11 +227,11 @@ def lookup_dictionary(word: str, timeout: int = DEFAULT_TIMEOUT) -> Dict[str, An
             "synonyms": first_definition.get("synonyms"),
         }
     except (requests.RequestException, ValueError) as error:
-        logger.exception("Dictionary lookup failed for %s: %s", normalized_word, error)
+        logger.warning("Dictionary lookup failed (%s)", type(error).__name__)
         return {}
 
 
-@functools.lru_cache(maxsize=512)
+@_provider_cache(maxsize=512)
 def lookup_wikipedia(term: str) -> Dict[str, Optional[str]]:
     """Return basic wikipedia info (title, url, summary) or Nones on failure."""
     if not isinstance(term, str):
@@ -218,10 +248,10 @@ def lookup_wikipedia(term: str) -> Dict[str, Optional[str]]:
         wikipedia.exceptions.DisambiguationError,
         wikipedia.exceptions.PageError,
     ) as exc:
-        logger.info("Wikipedia lookup yielded no exact page for %s: %s", normalized_term, exc)
+        logger.info("Wikipedia lookup yielded no exact page (%s)", type(exc).__name__)
         return {"title": None, "link": None, "details": None}
     except Exception as exc:
-        logger.exception("Wikipedia lookup failed for %s: %s", normalized_term, exc)
+        logger.warning("Wikipedia lookup failed (%s)", type(exc).__name__)
         return {"title": None, "link": None, "details": None}
 
 
