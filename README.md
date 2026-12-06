@@ -17,14 +17,12 @@ The master prompt names `https://edutoolshub.allkvd.dev/` as the canonical produ
 - **Data portability:** JSON export and versioned ZIP export/restore, including private attachment files in the ZIP path.
 - **PWA:** public static/offline shell and user-confirmed service-worker updates. Authenticated records are not cached for offline access.
 
-The complete feature checklist, current implementation status, file inventory, open verification items and full project requirements are in [TASK.md](TASK.md). The source specification remains in [EduToolsHub_Master_Prompt_2026_AppendOnly_Update.txt](EduToolsHub_Master_Prompt_2026_AppendOnly_Update.txt).
-
 ## Technology
 
-- Python 3.14.10 was used for the latest local full-suite verification; the supported runtime is not pinned by `requirements.txt`.
+- Python 3.14.10 was used for prior local verification; the supported runtime is not pinned by `requirements.txt`.
 - Django 5.2.20, SQLite, Django templates/forms, Bootstrap 5 and WhiteNoise.
 - Exact Python package pins are in `requirements.txt`.
-- `edutoolshub/dashboard/` contains the application, domain helpers, templates, migrations, tests and management commands.
+- `edutoolshub/dashboard/` contains the application, domain helpers, templates, migrations and management commands.
 - `edutoolshub/static/` contains CSS, JavaScript, images, PWA manifest and service worker.
 
 ## Run locally
@@ -44,25 +42,23 @@ Then open `http://127.0.0.1:8000/`. The example `.env` is for local development 
 
 The checked-in application configures SQLite only. It has no PostgreSQL `DATABASE_URL` backend configuration. Do not use the local SQLite setup for an unreviewed multi-worker deployment; verify persistence, locking and backup/restore for the target environment first.
 
-## Tests and local checks
+## Local checks
 
-The Django settings enable HTTPS redirects when `DEBUG=False`, which redirects Django's HTTP test client before requests reach views. Run the local suite with `DEBUG=True` from `edutoolshub/`:
+From `edutoolshub/`, these commands check Django configuration and migration drift:
 
 ```powershell
-$env:DEBUG = 'True'
-..\.venv\Scripts\python.exe manage.py test dashboard --verbosity=1
 ..\.venv\Scripts\python.exe manage.py check
 ..\.venv\Scripts\python.exe manage.py makemigrations --check --dry-run
 ..\.venv\Scripts\python.exe -m pip check
 ```
 
-From the repository root, the keyboard-search behavior tests run with Node.js:
+From the repository root, this checks JavaScript syntax:
 
 ```powershell
-node --test tests/js/global-search-shortcut.test.cjs
+node --check edutoolshub/static/js/dictionary-audio.js
 ```
 
-The current complete dashboard run passed 282 tests with `DEBUG=True`; the system check was clean. See `TASK.md` for the verification snapshot and the browser, deployment, legal and external checks that remain open.
+The system checks do not establish browser, deployment, legal or external-service readiness.
 
 ## Optional AI and background commands
 
