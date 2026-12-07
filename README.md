@@ -61,6 +61,7 @@ MIT. See the LICENSE file.
 ## Live Links
 
 - Hosted app: [edutoolshub.allkvd.dev](https://edutoolshub.allkvd.dev/)
+- Demo video: [YouTube](https://youtu.be/Fe0io0Mu53A)
 
 ## Creator
 
