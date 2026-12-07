@@ -60,8 +60,7 @@ MIT. See the LICENSE file.
 
 ## Live Links
 
-- Hosted app: [edutoolshub.onrender.com](https://edutoolshub.onrender.com/)
-- AllKVD product site: [edutoolshub.allkvd.dev](https://edutoolshub.allkvd.dev/)
+- Hosted app: [edutoolshub.allkvd.dev](https://edutoolshub.allkvd.dev/)
 
 ## Creator
 
